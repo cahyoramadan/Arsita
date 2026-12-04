@@ -1,0 +1,4 @@
+Flask>=3.0
+pypdf>=4.0
+waitress>=3.0
+# Opsional untuk pengujian: reportlab
