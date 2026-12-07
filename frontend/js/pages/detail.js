@@ -478,6 +478,7 @@ export async function render(ctx, id) {
       title: `Editor Teks · ${item.name}`,
       content: workspace,
       wide: true,
+      dismissible: false,
       actions: [h('button', { class: 'btn ghost', type: 'button', onclick: () => modal.close() }, 'Batal'), saveButton],
     });
     modal.el.classList.add('editor-modal');
