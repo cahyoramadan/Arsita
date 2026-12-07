@@ -18,6 +18,7 @@ Perangkat pengguna tidak perlu memasang Python atau menjalankan script. Python h
 ## Fitur utama
 
 - Ringkasan jumlah kegiatan dan status kelengkapan dokumen.
+- Menu Seluruh Kegiatan untuk mencari dan memfilter kegiatan berdasarkan tanggal, PIC, dan status dokumen (hanya untuk melihat).
 - Pengelompokan kegiatan berdasarkan kategori dan subkategori belanja.
 - Checklist dokumen wajib dan opsional; syarat khusus dicatat di keterangan/ketentuan.
 - Pencatatan kegiatan, PIC, serta riwayat unggahan.

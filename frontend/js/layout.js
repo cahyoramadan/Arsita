@@ -84,6 +84,7 @@ export function buildShell(root, { navigate, logout }) {
     const hash = location.hash || '#/home';
     const is = (p) => hash === p || hash.startsWith(p + '/');
     nav.append(navLink({ href: '#/home', ic: 'home', text: 'Home', active: hash === '#/home' || hash === '' }));
+    nav.append(navLink({ href: '#/kegiatan', ic: 'search', text: 'Seluruh Kegiatan', active: hash === '#/kegiatan' }));
     nav.append(h('div', { class: 'nav-label', text: 'Kategori Belanja' }));
     for (const c of state.nav) {
       const only = c.subcategories.length === 1 && c.subcategories[0].is_default;

@@ -533,6 +533,28 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(r, [])
         self.assertEqual(len(self.op.req("get", "/api/activities?date_from=2026-11-24").json["activities"]), 0)
 
+    def test_activity_list_can_request_all_results(self):
+        pic = self.make_pic("indeks_pic", "PIC Indeks")
+        first_id = self.make_activity([pic])
+        db = connect(self.app.config["DATABASE"])
+        try:
+            activity = db.execute("SELECT subcategory_id, created_by FROM activities WHERE id=?", (first_id,)).fetchone()
+            db.executemany(
+                "INSERT INTO activities(code,subcategory_id,name,activity_date,activity_end_date,location,created_by) "
+                "VALUES (?,?,?,?,?,?,?)",
+                [(f"KGT-TEST-{i:04d}", activity["subcategory_id"], f"Kegiatan {i}", "2026-11-23",
+                  "2026-11-23", "Bontang", activity["created_by"]) for i in range(1000)])
+            db.commit()
+        finally:
+            db.close()
+
+        default = self.op.req("get", "/api/activities")
+        all_results = self.op.req("get", "/api/activities?all=1")
+        self.assertEqual(default.status_code, 200)
+        self.assertEqual(all_results.status_code, 200)
+        self.assertEqual(len(default.json["activities"]), 1000)
+        self.assertEqual(len(all_results.json["activities"]), 1001)
+
     def test_dashboard_incomplete_activities_are_newest_first(self):
         pic = self.make_pic("dashboard_pic", "Dashboard PIC")
         dates = ["2026-11-10", "2026-11-17", "2026-11-23", "2026-12-01", "2026-12-04", "2026-12-07"]

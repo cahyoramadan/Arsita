@@ -140,7 +140,7 @@ def query_activities(db, user, subcategory_id=None, q=None, date_from=None, date
         if only_status and p["status"] not in only_status:
             continue
         out.append(activity_summary(r, pics[r["id"]], p, r["id"] in merged_ok))
-        if len(out) >= limit:
+        if limit is not None and len(out) >= limit:
             break
     return out
 
@@ -618,7 +618,7 @@ def list_activities():
     sub = to_int(a.get("subcategory_id")) if a.get("subcategory_id") else None
     rows = query_activities(db, g.user, subcategory_id=sub, q=(a.get("q") or "").strip()[:100] or None,
                             date_from=a.get("date_from") or None, date_to=a.get("date_to") or None,
-                            pic_id=pic_id, status=status)
+                            pic_id=pic_id, status=status, limit=None if a.get("all") == "1" else 1000)
     return jsonify({"activities": rows})
 
 

@@ -10,6 +10,7 @@ let renderToken = 0;
 
 const routes = [
   [/^#\/home$/, () => import('./pages/home.js'), false],
+  [/^#\/kegiatan$/, () => import('./pages/all_activities.js'), false],
   [/^#\/kategori\/(\d+)$/, () => import('./pages/category.js'), false],
   [/^#\/sub\/(\d+)$/, () => import('./pages/activities.js'), false],
   [/^#\/kegiatan\/(\d+)$/, () => import('./pages/detail.js'), false],
