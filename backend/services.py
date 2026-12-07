@@ -3,6 +3,7 @@ import base64
 import hashlib
 import html
 import io
+import json
 import os
 import re
 import unicodedata
@@ -114,6 +115,36 @@ EDITOR_PDF_FONTS = {
     "Verdana": "Helvetica",
     "Tahoma": "Helvetica",
 }
+EDITOR_LAYOUT_DEFAULT = {"margin": "normal", "paper": "a4", "orientation": "portrait"}
+EDITOR_MARGINS_MM = {
+    "normal": (25.4, 25.4),
+    "narrow": (12.7, 12.7),
+    "wide": (25.4, 50.8),
+}
+
+
+def normalize_editor_layout(layout):
+    if not isinstance(layout, dict):
+        raise ApiError("Pengaturan layout dokumen tidak valid.", 400, "layout")
+    result = {**EDITOR_LAYOUT_DEFAULT, **layout}
+    if result["margin"] not in EDITOR_MARGINS_MM:
+        raise ApiError("Margin dokumen tidak valid.", 400, "layout")
+    if result["paper"] not in ("a4", "letter"):
+        raise ApiError("Ukuran kertas tidak valid.", 400, "layout")
+    if result["orientation"] not in ("portrait", "landscape"):
+        raise ApiError("Orientasi dokumen tidak valid.", 400, "layout")
+    return {key: result[key] for key in EDITOR_LAYOUT_DEFAULT}
+
+
+def editor_layout_from_json(value):
+    try:
+        parsed = json.loads(value or "{}")
+    except (TypeError, json.JSONDecodeError):
+        parsed = {}
+    try:
+        return normalize_editor_layout(parsed)
+    except ApiError:
+        return dict(EDITOR_LAYOUT_DEFAULT)
 
 
 def _validated_editor_image(src):
@@ -411,11 +442,11 @@ def _editor_inline_markup(nodes):
     return "".join(output)
 
 
-def render_editor_pdf(content_html, title):
+def render_editor_pdf(content_html, title, layout=None):
     """Render sanitized editor content to a PDF for download and merging."""
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
-    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.pagesizes import A4, letter, landscape, portrait
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import mm
     from reportlab.platypus import (Image as ReportLabImage, ListFlowable, ListItem, Paragraph,
@@ -423,10 +454,15 @@ def render_editor_pdf(content_html, title):
 
     nodes = _editor_nodes(content_html)
     _validate_editor_tables(nodes)
+    layout = normalize_editor_layout(layout or {})
     alignments = {"left": TA_LEFT, "center": TA_CENTER, "right": TA_RIGHT, "justify": TA_JUSTIFY}
-    page_width, page_height = A4
-    available_width = page_width - 44 * mm
-    available_height = page_height - 44 * mm
+    page_size = A4 if layout["paper"] == "a4" else letter
+    page_size = landscape(page_size) if layout["orientation"] == "landscape" else portrait(page_size)
+    margin_y_mm, margin_x_mm = EDITOR_MARGINS_MM[layout["margin"]]
+    margin_x, margin_y = margin_x_mm * mm, margin_y_mm * mm
+    page_width, page_height = page_size
+    available_width = page_width - 2 * margin_x
+    available_height = page_height - 2 * margin_y
     body_style = ParagraphStyle("EditorBody", fontName="Helvetica", fontSize=11, leading=15,
                                 textColor=colors.HexColor("#18273a"), spaceAfter=7)
     cell_style = ParagraphStyle("EditorCell", parent=body_style, fontSize=9, leading=12, spaceAfter=0)
@@ -573,8 +609,8 @@ def render_editor_pdf(content_html, title):
 
     render_blocks(nodes)
     output = io.BytesIO()
-    document = SimpleDocTemplate(output, pagesize=A4, leftMargin=22 * mm, rightMargin=22 * mm,
-                                 topMargin=22 * mm, bottomMargin=22 * mm, title=title[:200])
+    document = SimpleDocTemplate(output, pagesize=page_size, leftMargin=margin_x, rightMargin=margin_x,
+                                 topMargin=margin_y, bottomMargin=margin_y, title=title[:200])
     document.build(story)
     data = output.getvalue()
     return data, len(PdfReader(io.BytesIO(data), strict=False).pages)

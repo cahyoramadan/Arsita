@@ -145,21 +145,23 @@ export function toast(message, type = 'ok') {
 
 // ---- modal
 let openCount = 0;
-export function openModal({ title, content, actions = [], wide = false, onClose }) {
+export function openModal({ title, content, actions = [], wide = false, onClose, dismissible = true }) {
   const overlay = h('div', { class: 'overlay', role: 'dialog', 'aria-modal': 'true',
     'data-theme': document.querySelector('.app')?.dataset.theme || 'light' });
   const close = (result) => {
     document.removeEventListener('keydown', onKey);
     overlay.remove(); openCount--; if (onClose) onClose(result);
   };
-  const onKey = (e) => { if (e.key === 'Escape' && openCount > 0 && overlay === document.body.lastElementChild) close(); };
+  const onKey = (e) => {
+    if (dismissible && e.key === 'Escape' && openCount > 0 && overlay === document.body.lastElementChild) close();
+  };
   const modal = h('div', { class: 'modal' + (wide ? ' wide' : '') },
     h('div', { class: 'modal-h' }, h('h2', { text: title }),
-      h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Tutup', onclick: () => close() }, icon('x'))),
+      dismissible && h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Tutup', onclick: () => close() }, icon('x'))),
     h('div', { class: 'modal-b' }, content),
     actions.length ? h('div', { class: 'modal-f' }, actions) : null);
   overlay.append(modal);
-  overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
+  if (dismissible) overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
   document.addEventListener('keydown', onKey);
   document.body.append(overlay); openCount++;
   const f = modal.querySelector('input:not([type=hidden]),select,textarea');
@@ -203,7 +205,7 @@ export function clearFieldErrors(form) {
 }
 
 // Modal form generik: build(formEl) mengisi field; submit(formEl) -> Promise; error API ditampilkan.
-export function formModal({ title, build, submit, submitText = 'Simpan', wide = false }) {
+export function formModal({ title, build, submit, submitText = 'Simpan', wide = false, dismissible = true }) {
   const form = h('form', { novalidate: true });
   const general = h('div', { class: 'alert err hidden', style: 'margin-bottom:12px' });
   form.append(general);
@@ -214,6 +216,7 @@ export function formModal({ title, build, submit, submitText = 'Simpan', wide = 
   form.append(h('div', { class: 'modal-f', style: 'margin:18px -22px -18px;' }, cancel, btn));
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!form.reportValidity()) return;
     clearFieldErrors(form); general.classList.add('hidden');
     btn.disabled = true;
     try { await submit(form, modal); }
@@ -223,6 +226,6 @@ export function formModal({ title, build, submit, submitText = 'Simpan', wide = 
       }
     } finally { btn.disabled = false; }
   });
-  modal = openModal({ title, content: form, wide });
+  modal = openModal({ title, content: form, wide, dismissible });
   return modal;
 }

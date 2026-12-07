@@ -101,10 +101,12 @@ export function activityForm({ activity, subId, pics, onSaved }) {
   const picIds = new Set((activity ? activity.pics : []).map((p) => p.id));
   formModal({
     title: edit ? 'Edit Kegiatan' : 'Tambah Kegiatan', wide: true,
+    dismissible: edit,
     build: (form) => {
-      const startDate = h('input', { type: 'date', name: 'activity_date', value: activity?.activity_date || '' });
+      const startDate = h('input', { type: 'date', name: 'activity_date',
+        value: activity?.activity_date || '', required: true });
       const endDate = h('input', { type: 'date', name: 'activity_end_date',
-        value: activity?.activity_end_date || activity?.activity_date || '' });
+        value: activity?.activity_end_date || activity?.activity_date || '', required: true });
       endDate.min = startDate.value;
       startDate.addEventListener('change', () => {
         endDate.min = startDate.value;
@@ -114,10 +116,12 @@ export function activityForm({ activity, subId, pics, onSaved }) {
         h('input', { type: 'checkbox', name: 'pic', value: p.id, checked: picIds.has(p.id) }), p.full_name))
         : h('div', { class: 'muted small', text: 'Belum ada akun PIC. Tambahkan di menu Akun PIC.' }));
       form.append(h('div', { class: 'form-grid' },
-        h('div', { class: 'full' }, field('Nama kegiatan', h('input', { type: 'text', name: 'name', maxlength: 200, value: activity?.name || '' }), { name: 'name' })),
+        h('div', { class: 'full' }, field('Nama kegiatan', h('input', { type: 'text', name: 'name', maxlength: 200,
+          value: activity?.name || '', required: true }), { name: 'name' })),
         field('Tanggal mulai', startDate, { name: 'activity_date' }),
         field('Tanggal selesai', endDate, { name: 'activity_end_date' }),
-        field('Tempat kegiatan', h('input', { type: 'text', name: 'location', maxlength: 200, value: activity?.location || '' }), { name: 'location' }),
+        field('Tempat kegiatan', h('input', { type: 'text', name: 'location', maxlength: 200,
+          value: activity?.location || '', required: true }), { name: 'location' }),
         admin && h('div', { class: 'full' }, field('PIC', picBox, { name: 'pic_ids', hint: 'PIC hanya dapat melihat dan mengisi dokumen kegiatan yang ditugaskan kepadanya.' })),
         h('div', { class: 'full' }, field('Keterangan tambahan', h('textarea', { name: 'notes', maxlength: 2000 }, activity?.notes || ''), { name: 'notes' }))));
     },

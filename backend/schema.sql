@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS uploaded_documents (
   page_count        INTEGER NOT NULL,
   sha256            TEXT NOT NULL,
   content_html      TEXT NOT NULL DEFAULT '',
+  editor_layout     TEXT NOT NULL DEFAULT '{}',
   uploaded_by       INTEGER REFERENCES users(id) ON DELETE SET NULL,
   uploaded_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),

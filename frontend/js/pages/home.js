@@ -13,14 +13,14 @@ export async function render(ctx) {
       h('span', { class: 'm' }, fmtDateRange(a.activity_date, a.activity_end_date), ' · ', a.subcategory_name)),
     h('div', { style: 'width:110px' }, progressBar(a.progress), h('div', { class: 'small muted', style: 'margin-top:3px;text-align:right', text: `${a.progress.percent}%` })));
 
-  const listCard = (title, items, emptyText, ic) => h('section', { class: 'card' },
-    h('div', { class: 'card-h' }, h('h2', { text: title }), h('span', { class: 'badge b-gray', text: items.length })),
-    items.length ? h('ul', { class: 'mini-list dashboard-scroll' }, items.map(actLink)) : empty(emptyText, null, ic));
+  const listCard = (title, items, count, emptyText, ic) => h('section', { class: 'card' },
+    h('div', { class: 'card-h' }, h('h2', { text: title }), h('span', { class: 'badge b-gray', text: count })),
+    items.length ? h('ul', { class: 'mini-list dashboard-list' }, items.slice(0, 5).map(actLink)) : empty(emptyText, null, ic));
 
   const act = { upload: 'mengunggah', replace: 'mengganti', delete: 'menghapus' };
   const recent = h('section', { class: 'card' },
     h('div', { class: 'card-h' }, h('h2', { text: 'Aktivitas Upload Dokumen Terbaru' })),
-    d.recent_uploads.length ? h('ul', { class: 'mini-list dashboard-scroll' }, d.recent_uploads.map((r) => h('li', null,
+    d.recent_uploads.length ? h('ul', { class: 'mini-list dashboard-list' }, d.recent_uploads.slice(0, 5).map((r) => h('li', null,
       h('span', { class: `badge ${r.action === 'delete' ? 'b-red' : r.action === 'replace' ? 'b-orange' : 'b-blue'}` },
         icon(r.action === 'delete' ? 'trash' : 'upload'), { upload: 'Upload', replace: 'Ganti', delete: 'Hapus' }[r.action]),
       h('div', { class: 'grow' }, h('span', { class: 't', text: r.item_name }),
@@ -38,8 +38,8 @@ export async function render(ctx) {
       stat('t-orange', 'alert', s.incomplete, 'Dokumen belum lengkap'),
       stat('t-green', 'check', s.complete, 'Dokumen sudah lengkap')),
     h('div', { class: 'grid-2' },
-      listCard('Kegiatan Terbaru', d.latest, 'Belum ada kegiatan', 'folder'),
-      listCard('Kegiatan yang Belum Lengkap', d.incomplete, 'Semua kegiatan sudah lengkap', 'check'),
-      listCard('Kegiatan yang Sudah Selesai', d.complete, 'Belum ada kegiatan yang lengkap', 'check'),
+      listCard('Kegiatan Terbaru', d.latest, s.total, 'Belum ada kegiatan', 'folder'),
+      listCard('Kegiatan yang Belum Lengkap', d.incomplete, s.incomplete, 'Semua kegiatan sudah lengkap', 'check'),
+      listCard('Kegiatan yang Sudah Selesai', d.complete, s.complete, 'Belum ada kegiatan yang lengkap', 'check'),
       recent));
 }

@@ -93,6 +93,8 @@ def _migrate(conn):
     document_columns = {row["name"] for row in conn.execute("PRAGMA table_info(uploaded_documents)")}
     if "content_html" not in document_columns:
         conn.execute("ALTER TABLE uploaded_documents ADD COLUMN content_html TEXT NOT NULL DEFAULT ''")
+    if "editor_layout" not in document_columns:
+        conn.execute("ALTER TABLE uploaded_documents ADD COLUMN editor_layout TEXT NOT NULL DEFAULT '{}'")
     conn.execute(
         "DELETE FROM subcategories "
         "WHERE is_default=1 "

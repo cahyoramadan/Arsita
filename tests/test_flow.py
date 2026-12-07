@@ -85,9 +85,10 @@ class FlowTest(unittest.TestCase):
         nav = self.op.req("get", "/api/nav").json["categories"]
         return nav[0]["subcategories"][0]["id"]       # Biaya Konsumsi
 
-    def make_activity(self, pic_ids, sub=None, name="Pelatihan SPKRT Gelombang 1", activity_end_date=None):
+    def make_activity(self, pic_ids, sub=None, name="Pelatihan SPKRT Gelombang 1",
+                      activity_date="2026-11-23", activity_end_date=None):
         data = {
-            "name": name, "activity_date": "2026-11-23", "location": "Ballroom Hotel Bintang Sintuk",
+            "name": name, "activity_date": activity_date, "location": "Ballroom Hotel Bintang Sintuk",
             "notes": "", "pic_ids": pic_ids, "subcategory_id": sub or self.konsumsi_sub()}
         if activity_end_date:
             data["activity_end_date"] = activity_end_date
@@ -283,6 +284,12 @@ class FlowTest(unittest.TestCase):
                 json={"content_html": f'<p><img src="data:image/png;base64,{image_data}"></p>'})
         self.assertEqual(too_large_image.status_code, 400)
         self.assertIn("maksimal 25 MB", too_large_image.json["error"])
+        invalid_layout = self.op.req(
+            "post", f"/api/activities/{aid}/items/{editor_id}/editor",
+            json={"content_html": "<p>Isi</p>", "layout": {"margin": "huge"}})
+        self.assertEqual(invalid_layout.status_code, 400)
+        long_content = "".join(f"<p>Bagian halaman ke-{index} untuk menguji aliran dokumen.</p>"
+                               for index in range(100))
         saved = self.op.req("post", f"/api/activities/{aid}/items/{editor_id}/editor", json={
             "content_html": "<h1>Ringkasan</h1><p><strong>Isi penting</strong>"
                             '<span style="font-family: Georgia; font-size: 18px; color: #0b5cad; background-color: #fff176">Warna</span>'
@@ -290,7 +297,8 @@ class FlowTest(unittest.TestCase):
                             "<script>alert(1)</script></p>"
                             "<ol><li>Langkah satu</li></ol><p style='text-align: center'>Selesai</p>"
                             "<table style='width: 70%' align='right'><tbody><tr><th>Kolom A</th><th>Kolom B</th></tr>"
-                            "<tr><td>Nama</td><td>ARSITA</td></tr></tbody></table>",
+                            "<tr><td>Nama</td><td>ARSITA</td></tr></tbody></table>" + long_content,
+            "layout": {"margin": "narrow", "paper": "letter", "orientation": "landscape"},
         })
         self.assertEqual(saved.status_code, 201, saved.json)
         doc = next(item for item in saved.json["checklist"] if item["id"] == editor_id)["document"]
@@ -305,12 +313,18 @@ class FlowTest(unittest.TestCase):
         self.assertIn('width="70%"', editor_content.json["content_html"])
         self.assertIn('align="right"', editor_content.json["content_html"])
         self.assertIn("font-family:Georgia", editor_content.json["content_html"])
+        self.assertEqual(editor_content.json["layout"], {
+            "margin": "narrow", "paper": "letter", "orientation": "landscape",
+        })
         editor_content.close()
 
         file_response = self.op.req("get", f"/api/documents/{doc['id']}/file")
         self.assertEqual(file_response.status_code, 200)
         generated = PdfReader(io.BytesIO(file_response.data))
-        self.assertEqual(len(generated.pages), 1)
+        editor_page_count = len(generated.pages)
+        self.assertGreater(editor_page_count, 1)
+        self.assertEqual(float(generated.pages[0].mediabox.width), 792)
+        self.assertEqual(float(generated.pages[0].mediabox.height), 612)
         text = generated.pages[0].extract_text()
         self.assertIn("Ringkasan", text)
         self.assertIn("Isi penting", text)
@@ -325,7 +339,7 @@ class FlowTest(unittest.TestCase):
 
         merged_response = self.op.req("get", f"/api/activities/{aid}/merged")
         merged = PdfReader(io.BytesIO(merged_response.data))
-        self.assertEqual(len(merged.pages), 8)
+        self.assertEqual(len(merged.pages), 7 + editor_page_count)
         merged_response.close()
         changed_format = self.op.req("put", f"/api/checklist/{editor_id}", json={
             "name": "Dokumen Editor", "description": "", "kind": "wajib", "format": "pdf",
@@ -340,6 +354,7 @@ class FlowTest(unittest.TestCase):
         schema = schema_path.read_text(encoding="utf-8")
         schema = schema.replace("  format         TEXT NOT NULL DEFAULT 'pdf' CHECK (format IN ('pdf','editor')),\n", "")
         schema = schema.replace("  content_html      TEXT NOT NULL DEFAULT '',\n", "")
+        schema = schema.replace("  editor_layout     TEXT NOT NULL DEFAULT '{}',\n", "")
         conn = sqlite3.connect(db_path)
         conn.executescript(schema)
         conn.close()
@@ -351,6 +366,7 @@ class FlowTest(unittest.TestCase):
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(uploaded_documents)")}
         self.assertEqual(item["format"], "pdf")
         self.assertIn("content_html", columns)
+        self.assertIn("editor_layout", columns)
         conn.close()
 
     def test_rbac(self):
@@ -516,6 +532,16 @@ class FlowTest(unittest.TestCase):
         r = self.op.req("get", "/api/activities?q=%25").json["activities"]      # wildcard di-escape
         self.assertEqual(r, [])
         self.assertEqual(len(self.op.req("get", "/api/activities?date_from=2026-11-24").json["activities"]), 0)
+
+    def test_dashboard_incomplete_activities_are_newest_first(self):
+        pic = self.make_pic("dashboard_pic", "Dashboard PIC")
+        dates = ["2026-11-10", "2026-11-17", "2026-11-23", "2026-12-01", "2026-12-04", "2026-12-07"]
+        for index, activity_date in enumerate(dates):
+            self.make_activity([pic], name=f"Kegiatan {index}", activity_date=activity_date)
+
+        incomplete = self.op.req("get", "/api/dashboard").json["incomplete"]
+        self.assertEqual([activity["activity_date"] for activity in incomplete[:5]],
+                         sorted(dates, reverse=True)[:5])
 
     def test_activity_date_range_and_validation(self):
         pic = self.make_pic("amar", "Amar")

@@ -23,7 +23,7 @@ Perangkat pengguna tidak perlu memasang Python atau menjalankan script. Python h
 - Pencatatan kegiatan, PIC, serta riwayat unggahan.
 - Pencatatan tanggal mulai dan tanggal selesai untuk setiap kegiatan.
 - Unggah dan unduh dokumen serta penggabungan dokumen kegiatan menjadi PDF.
-- Checklist dapat memakai format PDF atau Editor Teks dengan gambar (maks. 25 MB) dan tabel; isi editor otomatis dibuat menjadi PDF.
+- Checklist dapat memakai format PDF atau Editor Teks dengan gambar (maks. 25 MB), tabel, layout margin/kertas/orientasi, dan aliran otomatis ke halaman berikutnya; isi editor otomatis dibuat menjadi PDF.
 - Pilihan mode terang/gelap melalui ikon tema di bilah atas.
 - Pengelolaan akun PIC/Operator, ikon kategori, dan checklist.
 - Batas ukuran PDF tetap **10 MB per file**.

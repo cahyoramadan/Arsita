@@ -107,9 +107,14 @@ export async function render(ctx, id) {
 
   async function openEditor(item) {
     let initialContent = '';
+    let layout = { margin: 'normal', paper: 'a4', orientation: 'portrait' };
     if (item.document) {
       busy.add(item.id); redraw();
-      try { initialContent = (await api.get(`/api/documents/${item.document.id}/editor`)).content_html; }
+      try {
+        const editorDocument = await api.get(`/api/documents/${item.document.id}/editor`);
+        initialContent = editorDocument.content_html;
+        layout = editorDocument.layout;
+      }
       catch (e) { toast(e.message, 'err'); return; }
       finally { busy.delete(item.id); redraw(); }
     }
@@ -184,12 +189,70 @@ export async function render(ctx, id) {
       if (slider) slider.value = String(Math.round(width));
       const valueLabel = objectTools.querySelector('.editor-width-value');
       if (valueLabel) valueLabel.textContent = `${Math.round(width)}%`;
+      updatePagePreview();
       positionResizeHandle();
     }
     function editorContentWidth() {
       const style = getComputedStyle(editable);
       return editable.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     }
+    function pageDimensions() {
+      const paper = layout.paper === 'letter' ? [216, 279] : [210, 297];
+      if (layout.orientation === 'landscape') paper.reverse();
+      const margins = {
+        normal: [25.4, 25.4],
+        narrow: [12.7, 12.7],
+        wide: [25.4, 50.8],
+      }[layout.margin];
+      return { paper, margins };
+    }
+    function updatePagePreview() {
+      const { paper, margins } = pageDimensions();
+      const pxPerMm = 96 / 25.4;
+      const availableWidth = Math.max(280, page.clientWidth - 46);
+      const scale = Math.min(1, availableWidth / (paper[0] * pxPerMm));
+      const pageWidth = paper[0] * pxPerMm * scale;
+      const pageHeight = paper[1] * pxPerMm * scale;
+      const marginX = margins[1] * pxPerMm * scale;
+      const marginY = margins[0] * pxPerMm * scale;
+      editable.style.setProperty('--editor-page-width', `${pageWidth}px`);
+      editable.style.setProperty('--editor-page-height', `${pageHeight}px`);
+      editable.style.setProperty('--editor-margin-x', `${marginX}px`);
+      editable.style.setProperty('--editor-margin-y', `${marginY}px`);
+      const editableTop = editable.getBoundingClientRect().top;
+      editable.querySelectorAll('img').forEach((image) => {
+        image.style.setProperty('--editor-page-break-space', '0px');
+        const imageRect = image.getBoundingClientRect();
+        const imageTop = imageRect.top - editableTop + editable.scrollTop;
+        const pageNumber = Math.max(0, Math.floor(imageTop / pageHeight));
+        const pageContentBottom = (pageNumber + 1) * pageHeight - marginY;
+        if (imageTop + imageRect.height > pageContentBottom + 1) {
+          const nextPageContentTop = (pageNumber + 1) * pageHeight + marginY;
+          image.style.setProperty('--editor-page-break-space', `${nextPageContentTop - imageTop}px`);
+        }
+      });
+      const pageCount = Math.max(1, Math.ceil((editable.scrollHeight - 1) / pageHeight));
+      pageIndicator.textContent = `${pageCount} ${pageCount === 1 ? 'halaman' : 'halaman'}`;
+      if (activeObject) positionResizeHandle();
+    }
+    const marginSelect = h('select', { class: 'editor-tool editor-layout-select', 'aria-label': 'Margin halaman',
+      onchange: () => { layout.margin = marginSelect.value; updatePagePreview(); } },
+    [['normal', 'Normal'], ['narrow', 'Sempit'], ['wide', 'Lebar']].map(([value, label]) =>
+      h('option', { value, selected: layout.margin === value, text: label })));
+    const paperSelect = h('select', { class: 'editor-tool editor-layout-select', 'aria-label': 'Ukuran kertas',
+      onchange: () => { layout.paper = paperSelect.value; updatePagePreview(); } },
+    [['a4', 'A4'], ['letter', 'Letter']].map(([value, label]) =>
+      h('option', { value, selected: layout.paper === value, text: label })));
+    const orientationSelect = h('select', { class: 'editor-tool editor-layout-select', 'aria-label': 'Orientasi halaman',
+      onchange: () => { layout.orientation = orientationSelect.value; updatePagePreview(); } },
+    [['portrait', 'Potret'], ['landscape', 'Lanskap']].map(([value, label]) =>
+      h('option', { value, selected: layout.orientation === value, text: label })));
+    const pageIndicator = h('span', { class: 'editor-page-indicator', text: '1 halaman', 'aria-live': 'polite' });
+    const layoutToolbar = h('div', { class: 'editor-layout-toolbar', 'aria-label': 'Layout halaman' },
+      h('label', { class: 'editor-layout-control' }, h('span', { text: 'Margin' }), marginSelect),
+      h('label', { class: 'editor-layout-control' }, h('span', { text: 'Ukuran' }), paperSelect),
+      h('label', { class: 'editor-layout-control' }, h('span', { text: 'Orientasi' }), orientationSelect),
+      pageIndicator);
     function commandButton(label, title, command, value) {
       return h('button', {
         class: 'editor-tool', type: 'button', title, 'aria-label': title,
@@ -231,6 +294,7 @@ export async function render(ctx, id) {
               image.style.width = '60%';
               image.style.display = 'block';
               insertAtSelection(image);
+              updatePagePreview();
               selectObject(image);
             };
             reader.onerror = () => toast('Gagal membaca file gambar.', 'err');
@@ -385,8 +449,12 @@ export async function render(ctx, id) {
         commandButton('↷', 'Ulangi', 'redo')));
     editable.addEventListener('keyup', captureSelection);
     editable.addEventListener('mouseup', captureSelection);
+    editable.addEventListener('input', updatePagePreview);
+    editable.addEventListener('load', (event) => {
+      if (event.target instanceof HTMLImageElement) updatePagePreview();
+    }, true);
     const page = h('div', { class: 'editor-page' }, editable, resizeHandle);
-    const workspace = h('div', { class: 'editor-workspace' }, toolbar, objectTools, page,
+    const workspace = h('div', { class: 'editor-workspace' }, toolbar, layoutToolbar, objectTools, page,
       h('div', { class: 'small muted editor-hint',
         text: 'Gambar PNG/JPEG maksimal 25 MB. Tabel maksimal 20 baris dan 10 kolom. Dokumen otomatis dibuat menjadi PDF.' }));
     let modal;
@@ -397,7 +465,9 @@ export async function render(ctx, id) {
       }
       busy.add(item.id); saveButton.disabled = true; redraw();
       try {
-        d = await api.post(`/api/activities/${id}/items/${item.id}/editor`, { content_html: editable.innerHTML });
+        d = await api.post(`/api/activities/${id}/items/${item.id}/editor`, {
+          content_html: editable.innerHTML, layout,
+        });
         afterChange(d);
         toast(d.action === 'replace' ? `"${item.name}" berhasil diperbarui.` : `"${item.name}" berhasil disimpan.`);
         modal.close(); redraw();
@@ -411,6 +481,7 @@ export async function render(ctx, id) {
       actions: [h('button', { class: 'btn ghost', type: 'button', onclick: () => modal.close() }, 'Batal'), saveButton],
     });
     modal.el.classList.add('editor-modal');
+    updatePagePreview();
     editable.focus();
   }
 

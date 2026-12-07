@@ -1,4 +1,5 @@
 """Endpoint REST ARSITA (/api/*)."""
+import json
 import re
 import uuid
 
@@ -247,7 +248,7 @@ def dashboard():
         "not_started": sum(1 for a in allacts if a["progress"]["status"] == "belum"),
     }
     incomplete = sorted((a for a in allacts if a["progress"]["status"] != "lengkap"),
-                        key=lambda a: (a["activity_date"], a["id"]))[:8]
+                        key=lambda a: (a["activity_date"], a["id"]), reverse=True)[:8]
     complete = [a for a in allacts if a["progress"]["status"] == "lengkap"][:8]
     sql = ("SELECT h.*, a.name AS activity_name FROM upload_history h JOIN activities a ON a.id=h.activity_id "
            "WHERE h.action IN ('upload','replace','delete')")
@@ -780,13 +781,16 @@ def save_editor_document(aid, iid):
     if it["format"] != "editor":
         raise ApiError("Item ini menggunakan format PDF.", 400, "content_html")
     request.max_content_length = MAX_EDITOR_REQUEST_BYTES
-    raw_content = body().get("content_html")
+    payload = body()
+    raw_content = payload.get("content_html")
     if not isinstance(raw_content, str):
         raise ApiError("Isi dokumen tidak valid.", 400, "content_html")
     if len(raw_content) > MAX_EDITOR_HTML_CHARS:
         raise ApiError(f"Isi dokumen maksimal {MAX_EDITOR_HTML_CHARS} karakter.", 400, "content_html")
+    layout = services.normalize_editor_layout(payload.get("layout", {}))
     content_html = services.sanitize_editor_html(raw_content)
-    data, pages = services.render_editor_pdf(content_html, it["name"])
+    data, pages = services.render_editor_pdf(content_html, it["name"], layout)
+    layout_json = json.dumps(layout, separators=(",", ":"))
     original = re.sub(r"[\x00-\x1f/\\]", "_", it["name"]).strip()[:180] or "Dokumen"
     original += ".pdf"
     stored = f"{iid}_{uuid.uuid4().hex}.pdf"
@@ -799,14 +803,15 @@ def save_editor_document(aid, iid):
         if existing:
             db.execute(
                 "UPDATE uploaded_documents SET original_name=?, stored_name=?, size_bytes=?, page_count=?, sha256=?,"
-                " content_html=?, uploaded_by=?, uploaded_at=?, updated_at=? WHERE id=?",
-                (original, stored, len(data), pages, services.sha256_hex(data), content_html,
+                " content_html=?, editor_layout=?, uploaded_by=?, uploaded_at=?, updated_at=? WHERE id=?",
+                (original, stored, len(data), pages, services.sha256_hex(data), content_html, layout_json,
                  g.user["id"], ts, ts, existing["id"]))
         else:
             db.execute(
                 "INSERT INTO uploaded_documents(activity_id,checklist_item_id,original_name,stored_name,size_bytes,"
-                "page_count,sha256,content_html,uploaded_by,uploaded_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                (aid, iid, original, stored, len(data), pages, services.sha256_hex(data), content_html,
+                "page_count,sha256,content_html,editor_layout,uploaded_by,uploaded_at,updated_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (aid, iid, original, stored, len(data), pages, services.sha256_hex(data), content_html, layout_json,
                  g.user["id"], ts, ts))
         action = "replace" if existing else "upload"
         services.log_history(db, aid, iid, it["name"], action, g.user, original, len(data))
@@ -848,13 +853,14 @@ def delete_document(aid, iid):
 @login_required
 def get_editor_document(doc_id):
     db = get_db()
-    d = row_or_404(db, "SELECT d.activity_id, d.content_html, i.format FROM uploaded_documents d "
+    d = row_or_404(db, "SELECT d.activity_id, d.content_html, d.editor_layout, i.format FROM uploaded_documents d "
                        "JOIN checklist_items i ON i.id=d.checklist_item_id WHERE d.id=?",
                    (doc_id,), "Dokumen tidak ditemukan.")
     activity_for(db, d["activity_id"])
     if d["format"] != "editor":
         raise ApiError("Dokumen ini tidak menggunakan Editor Teks.", 404)
-    return jsonify({"content_html": d["content_html"]})
+    return jsonify({"content_html": d["content_html"],
+                    "layout": services.editor_layout_from_json(d["editor_layout"])})
 
 
 def _send_pdf(path, name, download):

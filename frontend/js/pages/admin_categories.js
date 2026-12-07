@@ -40,8 +40,10 @@ export async function render(ctx) {
     });
     formModal({
       title: cat ? 'Edit Kategori' : 'Tambah Kategori',
+      dismissible: !!cat,
       build: (f) => f.append(h('div', { class: 'form-grid' },
-        h('div', { class: 'full' }, field('Nama kategori', h('input', { type: 'text', name: 'name', maxlength: 150, value: cat?.name || '' }), { name: 'name' })),
+        h('div', { class: 'full' }, field('Nama kategori', h('input', { type: 'text', name: 'name', maxlength: 150,
+          value: cat?.name || '', required: true }), { name: 'name' })),
         field('Kode akun belanja', h('input', { type: 'text', name: 'code', maxlength: 20, value: cat?.code || '' }), { name: 'code', hint: 'Opsional, mis. 521211.' }),
         h('div', { class: 'full' }, field('Ikon kategori', iconPicker, { hint: 'Pilih ikon agar kategori lebih mudah dikenali.' })))),
       submit: async (f, m) => {
