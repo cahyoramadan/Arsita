@@ -39,7 +39,7 @@ export function renderLogin(root, onSuccess) {
           h('span', null, h('b', { text: 'BPS KOTA BONTANG' }), h('small', { text: 'Badan Pusat Statistik' }))),
         h('div', { class: 'hero-copy' },
           h('span', { class: 'hero-kicker', text: 'ARSIP DIGITAL • SATU PINTU' }),
-          h('h1', null, 'Urus dokumen,', h('br'), h('span', { text: 'lebih mudah.' })),
+          h('h1', null, 'Urus Dokumen,', h('br'), h('span', { text: 'Lebih Mudah.' })),
           h('p', { text: 'Arsip Sistem Informasi Terpadu dan Akuntabel untuk pengelolaan dokumen kegiatan dan tagihan pembayaran.' })),
         h('ul', { class: 'login-features' },
           feature('check', 'Checklist terarah', 'Dokumen menyesuaikan kategori belanja'),
