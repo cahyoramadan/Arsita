@@ -1,7 +1,6 @@
 """Application factory ARSITA."""
 import os
 import secrets
-from datetime import timedelta
 from pathlib import Path
 
 from flask import Flask, jsonify, request, send_from_directory
@@ -33,7 +32,6 @@ def create_app(overrides=None):
     if overrides:
         app.config.update(overrides)
     app.config["SECRET_KEY"] = _secret_key(app)
-    app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=app.config["SESSION_LIFETIME_HOURS"])
     app.config["MAX_CONTENT_LENGTH"] = (app.config["HARD_MAX_UPLOAD_MB"] + 2) * 1024 * 1024
     app.config["JSON_SORT_KEYS"] = False
 

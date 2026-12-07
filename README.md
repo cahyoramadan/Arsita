@@ -19,10 +19,11 @@ Perangkat pengguna tidak perlu memasang Python atau menjalankan script. Python h
 
 - Ringkasan jumlah kegiatan dan status kelengkapan dokumen.
 - Pengelompokan kegiatan berdasarkan kategori dan subkategori belanja.
-- Checklist dokumen wajib, kondisional, dan opsional.
-- Pencatatan kegiatan, PIC, kondisi dokumen, serta riwayat unggahan.
+- Checklist dokumen wajib dan opsional; syarat khusus dicatat di keterangan/ketentuan.
+- Pencatatan kegiatan, PIC, serta riwayat unggahan.
 - Pencatatan tanggal mulai dan tanggal selesai untuk setiap kegiatan.
 - Unggah dan unduh dokumen serta penggabungan dokumen kegiatan menjadi PDF.
+- Checklist dapat memakai format PDF atau Editor Teks dengan gambar (maks. 25 MB) dan tabel; isi editor otomatis dibuat menjadi PDF.
 - Pilihan mode terang/gelap melalui ikon tema di bilah atas.
 - Pengelolaan akun PIC/Operator, ikon kategori, dan checklist.
 - Batas ukuran PDF tetap **10 MB per file**.
@@ -122,8 +123,8 @@ Untuk membuat cadangan, hentikan server terlebih dahulu, lalu salin folder `data
 ## Konfigurasi teknis
 
 - Batas unggahan PDF adalah **10 MB per file** dan tidak dapat diubah dari aplikasi.
-- Sesi login berlaku selama 12 jam secara default.
-- Pengaturan dasar dapat dikonfigurasi melalui environment variable, misalnya `ARSITA_DB`, `ARSITA_DATA_DIR`, `ARSITA_STORAGE_DIR`, dan `ARSITA_SESSION_HOURS`.
+- Sesi menggunakan cookie sementara: refresh halaman tidak mengeluarkan pengguna dan sesi biasanya berakhir saat browser ditutup sepenuhnya (tergantung fitur pemulihan sesi browser). Menutup satu tab/window saat browser masih berjalan tidak selalu mengakhiri sesi.
+- Pengaturan dasar dapat dikonfigurasi melalui environment variable, misalnya `ARSITA_DB`, `ARSITA_DATA_DIR`, dan `ARSITA_STORAGE_DIR`.
 - Opsi `ARSITA_COOKIE_SECURE` perlu diaktifkan hanya saat aplikasi disajikan melalui HTTPS.
 
 Nilai konfigurasi bawaan dapat dilihat di `backend\config.py`.

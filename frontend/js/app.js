@@ -46,30 +46,52 @@ async function route() {
 
 async function startApp() {
   await loadNav();
-  shell = buildShell(root, { navigate: (h2) => { location.hash = h2; }, logout: doLogout });
+  shell = buildShell(root, { navigate: (h2) => { location.hash = h2; }, logout: () => doLogout() });
   if (!location.hash || location.hash === '#/login') location.hash = '#/home';
   await route();
 }
 
 async function doLogout() {
-  try { const d = await api.post('/api/logout'); setCsrf(d.csrf); } catch { /* sesi sudah habis */ }
+  try {
+    const d = await api.post('/api/logout');
+    setCsrf(d.csrf);
+  } catch {
+    try {
+      const session = await loadSession();
+      if (session.user) {
+        const d = await api.post('/api/logout');
+        setCsrf(d.csrf);
+      }
+    } catch (e) {
+      toast(e.message || 'Tidak dapat mengakhiri sesi di server.', 'err');
+    }
+  }
   state.user = null; shell = null; location.hash = '';
   renderLogin(root, startApp);
 }
 
-setUnauthorizedHandler(() => {
+function handleSessionExpired() {
   if (!state.user) return;
   state.user = null; shell = null;
-  renderLogin(root, startApp);
-  toast('Sesi berakhir. Silakan login kembali.', 'err');
-});
+  loadSession().then(() => {
+    state.user = null;
+    renderLogin(root, startApp);
+    toast('Sesi berakhir. Silakan login kembali.', 'err');
+  }).catch((e) => root.replaceChildren(errorBox('Tidak dapat memuat aplikasi: ' + e.message)));
+}
+
+setUnauthorizedHandler(handleSessionExpired);
 window.addEventListener('hashchange', route);
 
 (async function boot() {
   try {
-    await loadSession();
+    const d = await loadSession();
+    if (d.user) {
+      await startApp();
+      return;
+    }
   } catch (e) {
     root.replaceChildren(errorBox('Tidak dapat memuat aplikasi: ' + e.message)); return;
   }
-  if (state.user) await startApp(); else renderLogin(root, startApp);
+  renderLogin(root, startApp);
 })();

@@ -6,40 +6,14 @@ oleh Admin lewat aplikasi (tanpa mengubah kode).
 
 Jenis dokumen:
   wajib        -> selalu dihitung dalam kelengkapan
-  kondisional  -> dihitung hanya bila kondisi (condition_key) diaktifkan pada kegiatan
-  opsional     -> tidak dihitung ("opsional" / "jika diperlukan"), tetap digabung bila diunggah
+  opsional     -> tidak dihitung; syaratnya dijelaskan pada keterangan/ketentuan
 """
 
-# ---------------------------------------------------------------- kondisi
-# (key, label, description)
-CONDITIONS = [
-    ("pkp_ppn", "Dikenakan PPN (rekanan PKP)",
-     "Transaksi dengan Pengusaha Kena Pajak (PKP) di atas Rp2.000.000,00."),
-    ("pph21", "Dikenakan PPh Pasal 21",
-     "Disesuaikan dengan peraturan perpajakan yang berlaku."),
-    ("pph22", "Dikenakan PPh Pasal 22 (1,5%)",
-     "Pengadaan/pembelian di atas Rp2 juta dan tidak dikecualikan (mis. bukan pembayaran dengan KKP)."),
-    ("pph23", "Dikenakan PPh Pasal 23 (2%)",
-     "Dikenakan tanpa minimal pembelian (jasa katering/sewa/jasa lainnya)."),
-    ("pph4_2", "Dikenakan PPh Pasal 4 ayat (2) Final (10%)",
-     "Sewa bangunan/ruangan selain hotel atau penginapan."),
-    ("sewa_kendaraan", "Sewa kendaraan perorangan",
-     "Berlaku bila menyewa kendaraan dari perorangan."),
-    ("lumpsum_transport", "Transpor bersifat lumpsum",
-     "Pembayaran transpor secara lumpsum."),
-    ("pengeluaran_riil", "Bukti pengeluaran tidak ada",
-     "Pertanggungjawaban menggunakan Daftar Pengeluaran Riil (selain lumpsum)."),
-    ("sosialisasi", "Kegiatan berupa penyelenggaraan sosialisasi",
-     "Undangan dan daftar hadir diperlukan untuk kegiatan sosialisasi."),
-    ("fullboard", "Paket meeting fullboard",
-     "Berlaku untuk kegiatan paket meeting fullboard."),
-]
-
-W, K, O = "wajib", "kondisional", "opsional"
+W, O = "wajib", "opsional"
 
 
-def item(name, desc="", kind=W, cond=None):
-    return {"name": name, "description": desc, "kind": kind, "condition_key": cond}
+def item(name, desc="", kind=W):
+    return {"name": name, "description": desc, "kind": kind}
 
 
 # ---------------------------------------------------------------- dokumen umum
@@ -74,13 +48,14 @@ def PRESTASI():
 
 
 def FAKTUR():
-    return item("Faktur Pajak", "Diterbitkan oleh rekanan Pengusaha Kena Pajak (PKP).", K, "pkp_ppn")
+    return item("Faktur Pajak",
+                "Diterbitkan oleh rekanan Pengusaha Kena Pajak (PKP) untuk transaksi di atas Rp2.000.000,00.", O)
 
 
 def SSP_PPN(extra=""):
     return item("SSP PPN",
                 "Sesuai aturan yang berlaku (dikenakan atas Pengusaha Kena Pajak (PKP), untuk transaksi di atas "
-                "Rp2.000.000,00)." + extra, K, "pkp_ppn")
+                "Rp2.000.000,00)." + extra, O)
 
 
 PPH22_RULE = ("PPh 22 dikenakan untuk pengadaan/pembelian di atas 2 juta. PPh 22 dikecualikan untuk: "
@@ -93,15 +68,15 @@ PPH23_RULE = ("PPh 23 dikenakan tanpa minimal pembelian. NPWP yang digunakan ada
 
 
 def SSP_PPH22(prefix=""):
-    return item("Surat Setoran Pajak (SSP) PPh 22 sebesar 1,5%", (prefix + " " + PPH22_RULE).strip(), K, "pph22")
+    return item("Surat Setoran Pajak (SSP) PPh 22 sebesar 1,5%", (prefix + " " + PPH22_RULE).strip(), O)
 
 
 def SSP_PPH23(prefix=""):
-    return item("SSP PPh 23 sebesar 2%", (prefix + " " + PPH23_RULE).strip(), K, "pph23")
+    return item("SSP PPh 23 sebesar 2%", (prefix + " " + PPH23_RULE).strip(), O)
 
 
 def SSP_PPH21():
-    return item("SSP PPh Pasal 21", "Disesuaikan dengan peraturan perpajakan yang berlaku.", K, "pph21")
+    return item("SSP PPh Pasal 21", "Disesuaikan dengan peraturan perpajakan yang berlaku.", O)
 
 
 def NPWP_REK(nama="Fotokopi NPWP dan rekening koran"):
@@ -139,7 +114,7 @@ CATEGORIES = [
                      "dari yang bersangkutan diketahui PPK."),
                 item("SSP PPh 22 sebesar 1,5%",
                      "Dikenakan PPh 22 sebesar 1,5% untuk transaksi di atas Rp2.000.000,00 (dua juta rupiah).",
-                     K, "pph22"),
+                     O),
             ]),
             ("Biaya Pengadaan Perlengkapan", [
                 KAK(), FORM(), KOMITMEN(),
@@ -168,7 +143,8 @@ CATEGORIES = [
                 KAK(), FORM(),
                 item("Invoice/Resi pengiriman/Surat Tanda Terima Barang (STT)", "Opsional.", O),
                 KOMITMEN(), PRESTASI(), NPWP_REK(), FAKTUR(),
-                item("SSP PPN Pengiriman sebesar 1,1%", "Dan/atau SSP PPh 23 sesuai ketentuan.", K, "pkp_ppn"),
+                item("SSP PPN Pengiriman sebesar 1,1%", "Untuk transaksi dengan rekanan PKP di atas Rp2.000.000,00. "
+                     "Dan/atau SSP PPh 23 sesuai ketentuan.", O),
                 SSP_PPH23(),
             ]),
         ],
@@ -180,10 +156,10 @@ CATEGORIES = [
                 KAK(), FORM(), KOMITMEN(), PRESTASI(),
                 NPWP_REK("Fotokopi NPWP dan fotokopi rekening koran"),
                 item("Invoice"),
-                item("Fotokopi SIM/KTP dan STNK", "Untuk sewa kendaraan perorangan.", K, "sewa_kendaraan"),
+                item("Fotokopi SIM/KTP dan STNK", "Untuk sewa kendaraan perorangan.", O),
                 FAKTUR(), SSP_PPN(),
                 item("SSP PPh Pasal 4 ayat 2 Final sebesar 10%",
-                     "Untuk sewa bangunan/ruangan selain hotel atau penginapan.", K, "pph4_2"),
+                     "Untuk sewa bangunan/ruangan selain hotel atau penginapan.", O),
                 SSP_PPH23(),
             ]) for nama in ("Dekorasi Stan Pameran", "Sewa Stan Pameran")
         ],
@@ -230,8 +206,7 @@ CATEGORIES = [
             ]),
             ("Penyelenggaraan Pencanangan (Kabkota/prov)", [
                 KAK(), FORM(),
-                item("Undangan dan daftar hadir", "Untuk kegiatan berupa penyelenggaraan sosialisasi.",
-                     K, "sosialisasi"),
+                item("Undangan dan daftar hadir", "Untuk kegiatan berupa penyelenggaraan sosialisasi.", O),
                 KOMITMEN(), PRESTASI(),
                 item("Laporan pelaksanaan kegiatan disertai dokumentasi kegiatan"),
                 FAKTUR(), SSP_PPN(), SSP_PPH23(),
@@ -307,10 +282,10 @@ CATEGORIES = [
                      "Dalam hal bukti pengeluaran transportasi dan/atau bukti pembayaran hotel atau tempat menginap "
                      "lainnya tidak ada, pertanggungjawaban biaya Perjalanan Dinas biasa dapat menggunakan Daftar "
                      "Pengeluaran Riil yang telah ditandatangani oleh yang bersangkutan dan disetujui oleh PPK "
-                     "(selain lumpsum).", K, "pengeluaran_riil"),
+                     "(selain lumpsum).", O),
                 item("Surat pernyataan tidak menggunakan kendaraan dinas",
                      "Kecuali pihak lain*, untuk pembayaran transpor yang bersifat lumpsum. " + NOTE_PIHAK_LAIN,
-                     K, "lumpsum_transport"),
+                     O),
                 item("Laporan perjalanan dinas dan dokumentasi kegiatan"),
                 item("Kuitansi perjalanan dinas", "Dari aplikasi BOS."),
             ]) for nama in ("Perjalanan Dinas BPS Provinsi", "Perjalanan Dinas BPS Pusat")
@@ -329,10 +304,10 @@ CATEGORIES = [
                      "jabatan."),
                 item("Kwitansi Transpor/Daftar Biaya Transport lokal", "Dari aplikasi BOS."),
                 item("Daftar Pengeluaran Riil untuk transpor",
-                     "Untuk transpor yang tidak ada tanda bukti (selain lumpsum).", K, "pengeluaran_riil"),
+                     "Untuk transpor yang tidak ada tanda bukti (selain lumpsum).", O),
                 item("Surat pernyataan tidak menggunakan kendaraan dinas",
                      "Kecuali pihak lain*, untuk pembayaran transpor yang bersifat lumpsum. " + NOTE_PIHAK_LAIN,
-                     K, "lumpsum_transport"),
+                     O),
                 item("Laporan Perjalanan Dinas dan dokumentasi kegiatan"),
             ]),
             ("Belanja Perjalanan Dinas Dalam Kota lebih dari 8 (delapan) Jam", [
@@ -345,11 +320,11 @@ CATEGORIES = [
                      "Diutamakan dilengkapi dengan cap dan diwajibkan terdapat nama serta jabatan."),
                 item("Kuitansi transpor", "Dari aplikasi BOS."),
                 item("Daftar Pengeluaran Riil untuk transpor",
-                     "Untuk transpor yang tidak ada tanda bukti (selain lumpsum).", K, "pengeluaran_riil"),
+                     "Untuk transpor yang tidak ada tanda bukti (selain lumpsum).", O),
                 item("Rincian Biaya Perjalanan Dinas", "Dari aplikasi BOS."),
                 item("Jadwal Kegiatan (lebih dari 8 jam) atau dokumen pendukung lainnya"),
                 item("Surat pernyataan tidak menggunakan kendaraan dinas",
-                     "Kecuali pihak lain*. " + NOTE_PIHAK_LAIN, K, "lumpsum_transport"),
+                     "Kecuali pihak lain*. " + NOTE_PIHAK_LAIN, O),
                 item("Laporan Perjalanan Dinas dan Dokumentasi Kegiatan"),
             ]),
         ],
@@ -371,7 +346,7 @@ CATEGORIES = [
                 item("Jadwal Kegiatan"),
                 item("Notulensi dan Dokumentasi rapat dan/atau laporan"),
                 item("List Kamar Hotel",
-                     "Dilegalisasi oleh Pihak Hotel (untuk kegiatan paket meeting fullboard).", K, "fullboard"),
+                     "Dilegalisasi oleh Pihak Hotel (untuk kegiatan paket meeting fullboard).", O),
                 item("Tagihan Hotel"),
                 item("Kelengkapan berkas pengadaan dan tata cara pembayarannya",
                      "Mengacu pada Peraturan Presiden mengenai Pengadaan Barang/Jasa Pemerintah dan Peraturan Menteri "

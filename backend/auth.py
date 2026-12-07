@@ -50,6 +50,8 @@ def load_user():
     g.user = None
     uid = session.get("uid")
     if uid:
+        if session.permanent:
+            session.permanent = False
         row = get_db().execute(
             "SELECT u.*, r.name AS role_name, r.label AS role_label FROM users u JOIN roles r ON r.id=u.role_id "
             "WHERE u.id=? AND u.is_active=1", (uid,)).fetchone()

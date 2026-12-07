@@ -13,7 +13,7 @@ Role: Admin, PIC, dan Operator (RBAC). Admin memiliki semua akses, PIC mengelola
 - Stack: Flask 3 + SQLite + pypdf (merge) + frontend vanilla JS (SPA, hash-router). Tanpa npm/pip install (jaringan dimatikan).
 - Sesi cookie (HttpOnly, SameSite=Lax) + token CSRF di header X-CSRF-Token. Password: werkzeug scrypt. Rate limit login 5x/10 menit.
 - File PDF disimpan di storage/ (di luar folder publik) dengan nama acak; hanya diakses lewat endpoint ber-otorisasi.
-- Checklist/kategori/kondisi tersimpan di DB (dikelola Admin tanpa ubah kode). Seed dari Referensi.docx di backend/seed_data.py.
+- Checklist/kategori tersimpan di DB (dikelola Admin tanpa ubah kode). Seed dari Referensi.docx di backend/seed_data.py.
 
 ## 3. Struktur data referensi (hasil baca Referensi.docx)
 10 kategori, 22 subkategori, 191 item checklist. Nama kategori mengikuti docx (kode akun dalam kurung):
@@ -27,8 +27,7 @@ Catatan: master prompt menulis "Belanja Perjalanan Dinas" di sidebar, tetapi doc
 2. Website BPS tidak bisa diakses dari sandbox -> palet warna BPS (biru/oranye/hijau) dari pengetahuan umum; logo resmi belum dipakai.
    Taruh logo di frontend/assets/logo-bps.png (otomatis dipakai bila ada).
 3. Dokumen dengan opsi "a-e" (Komitmen, Bukti Prestasi) dijadikan SATU slot dokumen; opsi dicantumkan di keterangan.
-4. Jenis dokumen: wajib / kondisional (aktif lewat toggle "kondisi" per kegiatan, mis. PPh 22) / opsional ("jika diperlukan").
-   Faktur Pajak dijadikan kondisional (mengikuti PPN/PKP) karena tanpa itu rekanan non-PKP tak bisa melengkapi.
+4. Jenis dokumen: wajib / opsional. Syarat dokumen yang hanya berlaku pada kondisi tertentu ditulis di keterangan/ketentuan.
 5. Admin, PIC, dan Operator memiliki hak akses berbeda; PIC hanya mengakses kegiatan yang ditugaskan, Operator mengakses semua kegiatan untuk input dokumen.
 6. Gabungan PDF diberi bookmark per dokumen; nama file ARSITA_<Nama>_<YYYY-MM-DD>.pdf.
 

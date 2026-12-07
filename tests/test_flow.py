@@ -1,9 +1,11 @@
 """Pengujian alur ARSITA end-to-end lewat Flask test client.  Jalankan: python -m unittest tests.test_flow -v"""
+import base64
 import io
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from pypdf import PdfReader, PdfWriter
 
@@ -104,6 +106,17 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(bad.login("admin", "salah").status_code, 401)
         self.assertEqual(Client(self.app).req("get", "/api/dashboard").status_code, 401)
 
+    def test_session_survives_refresh_and_has_no_idle_expiry(self):
+        with self.op.c.session_transaction() as session:
+            session.permanent = True
+            session["last_activity"] = 0
+        self.assertEqual(self.op.req("get", "/").status_code, 200)
+        response = self.op.req("get", "/api/me")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["user"]["username"], "admin")
+        with self.op.c.session_transaction() as session:
+            self.assertFalse(session.permanent)
+
     def test_csrf_required(self):
         c = self.op.c
         r = c.post("/api/categories", json={"name": "X"})          # tanpa token
@@ -119,16 +132,18 @@ class FlowTest(unittest.TestCase):
             c.login("admin", "x")
         self.assertEqual(c.login("admin", "admin").status_code, 429)
 
-    def test_checklist_order_and_conditional(self):
+    def test_checklist_order_and_optional_items(self):
         pic = self.make_pic("amar", "Amar")
         aid = self.make_activity([pic])
         d = self.op.req("get", f"/api/activities/{aid}").json
         names = [i["name"] for i in d["checklist"]]
         self.assertEqual(names[:7], ["Kerangka Acuan Kegiatan (KAK)", "Form Permintaan", "Undangan", "Daftar Hadir",
                                      "Notula", "Dokumen Komitmen Pengadaan Barang/Jasa", "Bukti Prestasi Pekerjaan"])
-        # Dokumen pajak kondisional: belum dihitung sebelum kondisi aktif
         self.assertEqual(d["progress"]["required_total"], 7)
-        self.assertEqual(len(d["conditions"]), 2)
+        self.assertNotIn("conditions", d)
+        optional = [item for item in d["checklist"] if item["kind"] == "opsional"]
+        self.assertGreater(len(optional), 0)
+        self.assertTrue(all(not item["required"] for item in optional))
 
     def test_full_workflow_merge_order(self):
         pic = self.make_pic("amar", "Amar")
@@ -160,7 +175,7 @@ class FlowTest(unittest.TestCase):
         if txt:
             self.assertIn("Kerangka Acuan", txt)
 
-    def test_conditional_docs(self):
+    def test_optional_docs_do_not_block_completion_and_can_be_uploaded(self):
         pic = self.make_pic("amar", "Amar")
         aid = self.make_activity([pic])
         d = self.op.req("get", f"/api/activities/{aid}").json
@@ -169,19 +184,15 @@ class FlowTest(unittest.TestCase):
                 self.op.upload(aid, it["id"], make_pdf(it["name"]))
         d = self.op.req("get", f"/api/activities/{aid}").json
         self.assertTrue(d["progress"]["complete"])
-        # upload ke dokumen kondisional yang belum aktif ditolak
-        sspid = next(i["id"] for i in d["checklist"] if i["condition_key"] == "pph22")
-        self.assertEqual(self.op.upload(aid, sspid, make_pdf("x")).status_code, 400)
-        # aktifkan PPh 22 -> tidak lengkap lagi, PDF gabungan tidak valid
-        r = self.op.req("put", f"/api/activities/{aid}/conditions", json={"conditions": {"pph22": True}})
-        self.assertEqual(r.status_code, 200)
-        self.assertFalse(r.json["progress"]["complete"])
-        self.assertFalse(r.json["merged"]["available"])
-        self.assertEqual(self.op.req("get", f"/api/activities/{aid}/merged").status_code, 409)
-        self.assertEqual(self.op.upload(aid, sspid, make_pdf("SSP")).status_code, 201)
+        optional = next(i for i in d["checklist"] if i["kind"] == "opsional")
+        self.assertEqual(self.op.upload(aid, optional["id"], make_pdf(optional["name"])).status_code, 201)
         d = self.op.req("get", f"/api/activities/{aid}").json
+        self.assertTrue(d["progress"]["complete"])
+        self.assertEqual(d["progress"]["required_total"], 7)
         self.assertTrue(d["merged"]["available"])
         self.assertEqual(d["merged"]["doc_count"], 8)
+        self.assertEqual(self.op.req("put", f"/api/activities/{aid}/conditions",
+                                     json={"conditions": {}}).status_code, 405)
 
     def test_replace_and_delete_update_merge(self):
         pic = self.make_pic("amar", "Amar")
@@ -233,6 +244,114 @@ class FlowTest(unittest.TestCase):
         doc = next(i for i in r.json["checklist"] if i["id"] == iid)["document"]
         self.assertEqual(doc["file_name"], "passwd.pdf")
         self.assertEqual(self.op.upload(aid, 999999, make_pdf("x")).status_code, 404)
+
+    def test_editor_documents_generate_pdf_and_join_activity_merge(self):
+        from PIL import Image
+
+        sub = self.konsumsi_sub()
+        created = self.op.req("post", f"/api/subcategories/{sub}/checklist", json={
+            "name": "Dokumen Editor", "description": "", "kind": "wajib", "format": "editor",
+        })
+        self.assertEqual(created.status_code, 201, created.json)
+        editor_id = created.json["id"]
+        pic = self.make_pic("amar", "Amar")
+        aid = self.make_activity([pic])
+        checklist = self.op.req("get", f"/api/activities/{aid}").json["checklist"]
+        editor_item = next(item for item in checklist if item["id"] == editor_id)
+        self.assertEqual(editor_item["format"], "editor")
+        self.assertEqual(self.op.upload(aid, editor_id, make_pdf("wrong format")).status_code, 400)
+        empty = self.op.req("post", f"/api/activities/{aid}/items/{editor_id}/editor",
+                            json={"content_html": "<p><br></p>"})
+        self.assertEqual(empty.status_code, 400)
+        remote_image = self.op.req("post", f"/api/activities/{aid}/items/{editor_id}/editor",
+                                   json={"content_html": '<p><img src="https://example.com/image.png"></p>'})
+        self.assertEqual(remote_image.status_code, 400)
+        oversized_table = "<table><tbody>" + "<tr><td>Isi</td></tr>" * 21 + "</tbody></table>"
+        rejected_table = self.op.req("post", f"/api/activities/{aid}/items/{editor_id}/editor",
+                                     json={"content_html": oversized_table})
+        self.assertEqual(rejected_table.status_code, 400)
+
+        for item in checklist:
+            if item["required"] and item["id"] != editor_id:
+                self.assertEqual(self.op.upload(aid, item["id"], make_pdf(item["name"])).status_code, 201)
+        image_buffer = io.BytesIO()
+        Image.new("RGB", (20, 10), (20, 90, 160)).save(image_buffer, format="PNG")
+        image_data = base64.b64encode(image_buffer.getvalue()).decode("ascii")
+        with patch("backend.services.MAX_EDITOR_IMAGE_BYTES", len(image_buffer.getvalue()) - 1):
+            too_large_image = self.op.req(
+                "post", f"/api/activities/{aid}/items/{editor_id}/editor",
+                json={"content_html": f'<p><img src="data:image/png;base64,{image_data}"></p>'})
+        self.assertEqual(too_large_image.status_code, 400)
+        self.assertIn("maksimal 25 MB", too_large_image.json["error"])
+        saved = self.op.req("post", f"/api/activities/{aid}/items/{editor_id}/editor", json={
+            "content_html": "<h1>Ringkasan</h1><p><strong>Isi penting</strong>"
+                            '<span style="font-family: Georgia; font-size: 18px; color: #0b5cad; background-color: #fff176">Warna</span>'
+                            f'<img src="data:image/png;base64,{image_data}" alt="Logo uji" style="width: 50%; text-align: center">'
+                            "<script>alert(1)</script></p>"
+                            "<ol><li>Langkah satu</li></ol><p style='text-align: center'>Selesai</p>"
+                            "<table style='width: 70%' align='right'><tbody><tr><th>Kolom A</th><th>Kolom B</th></tr>"
+                            "<tr><td>Nama</td><td>ARSITA</td></tr></tbody></table>",
+        })
+        self.assertEqual(saved.status_code, 201, saved.json)
+        doc = next(item for item in saved.json["checklist"] if item["id"] == editor_id)["document"]
+        self.assertTrue(saved.json["merged"]["available"])
+        self.assertEqual(saved.json["merged"]["doc_count"], 8)
+        editor_content = self.op.req("get", f"/api/documents/{doc['id']}/editor")
+        self.assertEqual(editor_content.status_code, 200)
+        self.assertNotIn("<script", editor_content.json["content_html"])
+        self.assertIn("<img", editor_content.json["content_html"])
+        self.assertIn("<table ", editor_content.json["content_html"])
+        self.assertIn('width="50%"', editor_content.json["content_html"])
+        self.assertIn('width="70%"', editor_content.json["content_html"])
+        self.assertIn('align="right"', editor_content.json["content_html"])
+        self.assertIn("font-family:Georgia", editor_content.json["content_html"])
+        editor_content.close()
+
+        file_response = self.op.req("get", f"/api/documents/{doc['id']}/file")
+        self.assertEqual(file_response.status_code, 200)
+        generated = PdfReader(io.BytesIO(file_response.data))
+        self.assertEqual(len(generated.pages), 1)
+        text = generated.pages[0].extract_text()
+        self.assertIn("Ringkasan", text)
+        self.assertIn("Isi penting", text)
+        self.assertIn("Warna", text)
+        self.assertIn("Langkah satu", text)
+        self.assertIn("Selesai", text)
+        self.assertIn("Kolom A", text)
+        self.assertIn("ARSITA", text)
+        self.assertNotIn("alert", text)
+        self.assertIsNotNone(generated.pages[0]["/Resources"].get("/XObject"))
+        file_response.close()
+
+        merged_response = self.op.req("get", f"/api/activities/{aid}/merged")
+        merged = PdfReader(io.BytesIO(merged_response.data))
+        self.assertEqual(len(merged.pages), 8)
+        merged_response.close()
+        changed_format = self.op.req("put", f"/api/checklist/{editor_id}", json={
+            "name": "Dokumen Editor", "description": "", "kind": "wajib", "format": "pdf",
+        })
+        self.assertEqual(changed_format.status_code, 409)
+
+    def test_existing_checklist_migrates_to_pdf_format(self):
+        import sqlite3
+
+        db_path = self.tmp / "legacy-editor.db"
+        schema_path = Path(__file__).parent.parent / "backend" / "schema.sql"
+        schema = schema_path.read_text(encoding="utf-8")
+        schema = schema.replace("  format         TEXT NOT NULL DEFAULT 'pdf' CHECK (format IN ('pdf','editor')),\n", "")
+        schema = schema.replace("  content_html      TEXT NOT NULL DEFAULT '',\n", "")
+        conn = sqlite3.connect(db_path)
+        conn.executescript(schema)
+        conn.close()
+        config = {"DATABASE": db_path, "DATA_DIR": self.tmp / "legacy-editor-data",
+                  "STORAGE_DIR": self.tmp / "legacy-editor-storage", "TESTING": True}
+        create_app(config)
+        conn = connect(db_path)
+        item = conn.execute("SELECT format FROM checklist_items LIMIT 1").fetchone()
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(uploaded_documents)")}
+        self.assertEqual(item["format"], "pdf")
+        self.assertIn("content_html", columns)
+        conn.close()
 
     def test_rbac(self):
         a = self.make_pic("amar", "Amar")
@@ -300,11 +419,11 @@ class FlowTest(unittest.TestCase):
         detail = operator.req("get", f"/api/activities/{aid}").json
         self.assertTrue(detail["permissions"]["can_upload"])
         self.assertFalse(detail["permissions"]["can_delete_document"])
-        self.assertFalse(detail["permissions"]["can_edit_conditions"])
+        self.assertNotIn("can_edit_conditions", detail["permissions"])
         self.assertFalse(detail["permissions"]["can_view_history"])
         self.assertEqual(operator.req("get", f"/api/activities/{aid}/history").status_code, 403)
         self.assertEqual(operator.req("put", f"/api/activities/{aid}/conditions",
-                                      json={"conditions": {"pph22": True}}).status_code, 403)
+                                      json={"conditions": {"pph22": True}}).status_code, 405)
         self.assertEqual(operator.req("post", "/api/activities", json={}).status_code, 403)
         self.assertEqual(operator.req("get", "/api/users").status_code, 403)
 
@@ -465,13 +584,44 @@ class FlowTest(unittest.TestCase):
         d = self.op.req("get", f"/api/activities/{aid}").json
         self.assertFalse(d["progress"]["complete"])
         self.assertFalse(d["merged"]["available"])
-        # kondisional wajib punya condition_key
+        # Jenis lama "kondisional" tidak lagi diterima.
         bad = self.op.req("post", f"/api/subcategories/{sub}/checklist", json={"name": "Z", "kind": "kondisional"})
         self.assertEqual(bad.status_code, 400)
         # hapus kegiatan -> file ikut terhapus
         self.assertEqual(self.op.req("delete", f"/api/activities/{aid}").status_code, 200)
         self.assertEqual(list(self.tmp.glob("uploads/**/*.pdf")), [])
         self.assertEqual(list((self.tmp / "merged").glob("*.pdf")), [])
+
+    def test_legacy_conditional_items_migrate_to_optional_notes(self):
+        db_path = self.tmp / "legacy-conditions.db"
+        data_dir = self.tmp / "legacy-conditions-data"
+        storage_dir = self.tmp / "legacy-conditions-storage"
+        config = {"DATABASE": db_path, "DATA_DIR": data_dir, "STORAGE_DIR": storage_dir, "TESTING": True}
+        create_app(config)
+        conn = connect(db_path)
+        item = conn.execute("SELECT id, subcategory_id FROM checklist_items ORDER BY id LIMIT 1").fetchone()
+        aid = conn.execute(
+            "INSERT INTO activities(subcategory_id,name,activity_date) VALUES (?,?,?)",
+            (item["subcategory_id"], "Legacy", "2026-11-23")).lastrowid
+        conn.execute("INSERT INTO conditions(key,label,description,position) VALUES (?,?,?,?)",
+                     ("legacy", "Syarat lama", "Berlaku untuk transaksi tertentu.", 1))
+        conn.execute("UPDATE checklist_items SET kind='kondisional', condition_key='legacy' WHERE id=?",
+                     (item["id"],))
+        conn.execute("INSERT INTO activity_conditions(activity_id,condition_key,enabled) VALUES (?,?,1)",
+                     (aid, "legacy"))
+        conn.commit()
+        conn.close()
+
+        create_app(config)
+        conn = connect(db_path)
+        migrated = conn.execute("SELECT kind, description, condition_key FROM checklist_items WHERE id=?",
+                                (item["id"],)).fetchone()
+        self.assertEqual(migrated["kind"], "opsional")
+        self.assertIn("Berlaku untuk transaksi tertentu.", migrated["description"])
+        self.assertIsNone(migrated["condition_key"])
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM activity_conditions").fetchone()[0], 0)
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM conditions").fetchone()[0], 0)
+        conn.close()
 
     def test_category_management(self):
         r = self.op.req("post", "/api/categories", json={"name": "Belanja Uji", "code": "529999"})

@@ -15,12 +15,12 @@ export async function render(ctx) {
 
   const listCard = (title, items, emptyText, ic) => h('section', { class: 'card' },
     h('div', { class: 'card-h' }, h('h2', { text: title }), h('span', { class: 'badge b-gray', text: items.length })),
-    items.length ? h('ul', { class: 'mini-list' }, items.map(actLink)) : empty(emptyText, null, ic));
+    items.length ? h('ul', { class: 'mini-list dashboard-scroll' }, items.map(actLink)) : empty(emptyText, null, ic));
 
   const act = { upload: 'mengunggah', replace: 'mengganti', delete: 'menghapus' };
   const recent = h('section', { class: 'card' },
     h('div', { class: 'card-h' }, h('h2', { text: 'Aktivitas Upload Dokumen Terbaru' })),
-    d.recent_uploads.length ? h('ul', { class: 'mini-list' }, d.recent_uploads.map((r) => h('li', null,
+    d.recent_uploads.length ? h('ul', { class: 'mini-list dashboard-scroll' }, d.recent_uploads.map((r) => h('li', null,
       h('span', { class: `badge ${r.action === 'delete' ? 'b-red' : r.action === 'replace' ? 'b-orange' : 'b-blue'}` },
         icon(r.action === 'delete' ? 'trash' : 'upload'), { upload: 'Upload', replace: 'Ganti', delete: 'Hapus' }[r.action]),
       h('div', { class: 'grow' }, h('span', { class: 't', text: r.item_name }),

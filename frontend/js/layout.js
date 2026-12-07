@@ -38,13 +38,22 @@ export function buildShell(root, { navigate, logout }) {
   });
 
   const crumbs = h('div', { class: 'crumbs' });
+  let themeTransitionTimer = null;
   const themeToggle = h('button', { class: 'icon-btn', type: 'button',
     onclick: () => {
+      clearTimeout(themeTransitionTimer);
+      app.classList.add('theme-changing');
+      document.querySelectorAll('.overlay').forEach((overlay) => { overlay.classList.add('theme-changing'); });
       theme = theme === 'dark' ? 'light' : 'dark';
       app.dataset.theme = theme;
       document.querySelectorAll('.overlay').forEach((overlay) => { overlay.dataset.theme = theme; });
       updateThemeToggle();
       try { localStorage.setItem(THEME_KEY, theme); } catch { /* abaikan */ }
+      themeTransitionTimer = setTimeout(() => {
+        app.classList.remove('theme-changing');
+        document.querySelectorAll('.overlay').forEach((overlay) => { overlay.classList.remove('theme-changing'); });
+        themeTransitionTimer = null;
+      }, 220);
     } });
   function updateThemeToggle() {
     const label = theme === 'dark' ? 'Aktifkan mode terang' : 'Aktifkan mode gelap';

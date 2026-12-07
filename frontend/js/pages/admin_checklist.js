@@ -1,14 +1,15 @@
-// Admin: kelola checklist dokumen per subkategori (nama, urutan, wajib/kondisional/opsional, aturan kondisi).
+// Admin: kelola checklist dokumen per subkategori.
 import { api } from '../api.js';
 import { h, icon, toast, confirmDialog, formModal, field, clear, empty } from '../ui.js';
 
-const KIND = { wajib: ['b-blue', 'Wajib'], kondisional: ['b-orange', 'Kondisional'], opsional: ['b-gray', 'Opsional'] };
+const KIND = { wajib: ['b-blue', 'Wajib'], opsional: ['b-gray', 'Opsional'] };
+const FORMAT = { pdf: 'PDF', editor: 'Teks Editor' };
 
 export async function render(ctx, sid) {
   const sub = await api.get(`/api/subcategories/${sid}`);
   const only = sub.is_default;
   ctx.setCrumbs([{ text: 'Home', href: '#/home' }, { text: 'Kategori & Checklist', href: '#/admin/kategori' }, { text: sub.name }], { catId: sub.category_id, subId: sid });
-  let items = [], conds = [];
+  let items = [];
   const box = h('div', { class: 'checklist-manager' });
   ctx.content.append(
     h('div', { class: 'page-head' }, h('div', null, h('h1', { text: `Checklist: ${sub.name}` }),
@@ -21,7 +22,7 @@ export async function render(ctx, sid) {
     box);
 
   async function load() {
-    [items, conds] = await Promise.all([api.get(`/api/subcategories/${sid}/checklist`).then((r) => r.items), api.get('/api/conditions').then((r) => r.conditions)]);
+    items = (await api.get(`/api/subcategories/${sid}/checklist`)).items;
     draw();
   }
   const run = (fn) => async () => { try { await fn(); await load(); await ctx.refreshNav(); } catch (e) { toast(e.message, 'err'); } };
@@ -31,20 +32,18 @@ export async function render(ctx, sid) {
     formModal({
       title: it ? 'Edit Dokumen Checklist' : 'Tambah Dokumen Checklist', wide: true,
       build: (f) => {
-        const kind = h('select', { name: 'kind', onchange: sync }, Object.entries(KIND).map(([v, [, t]]) => h('option', { value: v, selected: (it?.kind || 'wajib') === v, text: t })));
-        const cond = h('select', { name: 'condition_key' }, h('option', { value: '', text: '— pilih aturan kondisi —' }),
-          conds.map((c) => h('option', { value: c.key, selected: it?.condition_key === c.key, text: c.label })));
-        const condWrap = field('Aturan kondisi', cond, { name: 'condition_key', hint: 'Dokumen dihitung wajib hanya bila kondisi ini diaktifkan pada kegiatan.' });
-        function sync() { condWrap.classList.toggle('hidden', kind.value !== 'kondisional'); }
+        const kind = h('select', { name: 'kind' }, Object.entries(KIND).map(([v, [, t]]) => h('option', { value: v, selected: (it?.kind || 'wajib') === v, text: t })));
+        const format = h('select', { name: 'format' }, Object.entries(FORMAT).map(([v, t]) => h('option', { value: v, selected: (it?.format || 'pdf') === v, text: t })));
         f.append(h('div', { class: 'form-grid' },
           h('div', { class: 'full' }, field('Nama dokumen', h('input', { type: 'text', name: 'name', maxlength: 300, value: it?.name || '' }), { name: 'name' })),
-          h('div', { class: 'full' }, field('Keterangan / ketentuan', h('textarea', { name: 'description', maxlength: 4000 }, it?.description || ''), { name: 'description' })),
-          field('Jenis dokumen', kind, { name: 'kind', hint: 'Wajib: selalu dihitung. Kondisional: tergantung kondisi. Opsional: tidak dihitung.' }),
-          h('div', null, condWrap)));
-        sync();
+          h('div', { class: 'full' }, field('Keterangan / ketentuan', h('textarea', { name: 'description', maxlength: 4000 }, it?.description || ''), {
+            name: 'description', hint: 'Jika dokumen hanya diperlukan dalam kondisi tertentu, tuliskan syaratnya di sini dan pilih Opsional.',
+          })),
+          field('Jenis dokumen', kind, { name: 'kind', hint: 'Wajib: selalu dihitung. Opsional: tidak dihitung.' }),
+          field('Format dokumen', format, { name: 'format', hint: 'Editor Teks akan otomatis dibuat menjadi PDF saat disimpan.' })));
       },
       submit: async (f, m) => {
-        const body = { name: f.name.value, description: f.description.value, kind: f.kind.value, condition_key: f.condition_key.value || null };
+        const body = { name: f.name.value, description: f.description.value, kind: f.kind.value, format: f.format.value };
         if (it) await api.put(`/api/checklist/${it.id}`, body); else await api.post(`/api/subcategories/${sid}/checklist`, body);
         m.close(); toast('Checklist disimpan.'); await load(); await ctx.refreshNav();
       },
@@ -77,10 +76,9 @@ export async function render(ctx, sid) {
         h('div', { class: 'checklist-item-body' },
           h('div', { class: 'checklist-item-head' },
             h('b', { class: 'checklist-item-name', text: it.name }),
-            h('span', { class: `badge ${KIND[it.kind][0]}`, text: KIND[it.kind][1] })),
-          it.description && h('div', { class: 'doc-desc', text: it.description }),
-          it.kind === 'kondisional' && h('div', { class: 'checklist-condition' },
-            'Aturan kondisi: ', it.condition_label || 'Belum diatur')),
+            h('span', { class: `badge ${KIND[it.kind][0]}`, text: KIND[it.kind][1] }),
+            h('span', { class: 'badge b-gray', text: FORMAT[it.format] || FORMAT.pdf })),
+          it.description && h('div', { class: 'doc-desc', text: it.description })),
         actions);
     });
     box.append(h('div', { class: 'checklist-item-list' }, cards));

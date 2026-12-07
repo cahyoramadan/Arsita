@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS subcategories (
   updated_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 
--- Kondisi yang dapat diaktifkan per kegiatan (mis. dikenakan PPh 22).
+-- Tabel legacy untuk migrasi database lama; kondisi tidak lagi dipakai oleh aplikasi.
 CREATE TABLE IF NOT EXISTS conditions (
   key         TEXT PRIMARY KEY,
   label       TEXT NOT NULL,
@@ -56,7 +56,10 @@ CREATE TABLE IF NOT EXISTS checklist_items (
   position       INTEGER NOT NULL,
   name           TEXT NOT NULL,
   description    TEXT NOT NULL DEFAULT '',
+  format         TEXT NOT NULL DEFAULT 'pdf' CHECK (format IN ('pdf','editor')),
+  -- CHECK keeps the legacy value readable until _migrate converts it to opsional.
   kind           TEXT NOT NULL DEFAULT 'wajib' CHECK (kind IN ('wajib','kondisional','opsional')),
+  -- Legacy: migrasi mengubah item kondisional menjadi opsional dan mengosongkan kolom ini.
   condition_key  TEXT REFERENCES conditions(key) ON UPDATE CASCADE ON DELETE SET NULL,
   created_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at     TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
@@ -90,6 +93,7 @@ CREATE TABLE IF NOT EXISTS activity_users (
   PRIMARY KEY (activity_id, user_id)
 );
 
+-- Legacy condition switches; cleared by _migrate and unused by the application.
 CREATE TABLE IF NOT EXISTS activity_conditions (
   activity_id   INTEGER NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
   condition_key TEXT NOT NULL REFERENCES conditions(key) ON UPDATE CASCADE ON DELETE CASCADE,
@@ -106,6 +110,7 @@ CREATE TABLE IF NOT EXISTS uploaded_documents (
   size_bytes        INTEGER NOT NULL,
   page_count        INTEGER NOT NULL,
   sha256            TEXT NOT NULL,
+  content_html      TEXT NOT NULL DEFAULT '',
   uploaded_by       INTEGER REFERENCES users(id) ON DELETE SET NULL,
   uploaded_at       TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at        TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),

@@ -87,6 +87,12 @@ def _migrate(conn):
         "UPDATE activities SET activity_end_date=activity_date "
         "WHERE activity_end_date IS NULL OR activity_end_date=''"
     )
+    item_columns = {row["name"] for row in conn.execute("PRAGMA table_info(checklist_items)")}
+    if "format" not in item_columns:
+        conn.execute("ALTER TABLE checklist_items ADD COLUMN format TEXT NOT NULL DEFAULT 'pdf'")
+    document_columns = {row["name"] for row in conn.execute("PRAGMA table_info(uploaded_documents)")}
+    if "content_html" not in document_columns:
+        conn.execute("ALTER TABLE uploaded_documents ADD COLUMN content_html TEXT NOT NULL DEFAULT ''")
     conn.execute(
         "DELETE FROM subcategories "
         "WHERE is_default=1 "
@@ -101,6 +107,21 @@ def _migrate(conn):
     if "icon_key" not in category_columns:
         conn.execute("ALTER TABLE categories ADD COLUMN icon_key TEXT")
 
+    for item in conn.execute(
+            "SELECT id, description, condition_key, kind FROM checklist_items "
+            "WHERE kind='kondisional' OR condition_key IS NOT NULL").fetchall():
+        description = item["description"] or ""
+        if item["condition_key"]:
+            condition = conn.execute(
+                "SELECT description FROM conditions WHERE key=?", (item["condition_key"],)).fetchone()
+            if condition and condition["description"] and condition["description"] not in description:
+                description = f"{description.rstrip()} {condition['description']}".strip()
+        conn.execute(
+            "UPDATE checklist_items SET description=?, kind=?, condition_key=NULL WHERE id=?",
+            (description, "opsional" if item["kind"] == "kondisional" else item["kind"], item["id"]))
+    conn.execute("DELETE FROM activity_conditions")
+    conn.execute("DELETE FROM conditions")
+
 
 def _seed(conn, cfg):
     # Akun awal (hanya bila belum ada pengguna sama sekali)
@@ -114,12 +135,6 @@ def _seed(conn, cfg):
     conn.execute("INSERT OR IGNORE INTO app_settings(key,value) VALUES ('max_upload_mb', ?)",
                  (str(cfg["DEFAULT_MAX_UPLOAD_MB"]),))
 
-    # Kondisi + kategori + checklist dari Referensi.docx
-    if conn.execute("SELECT COUNT(*) FROM conditions").fetchone()[0] == 0:
-        for pos, (key, label, desc) in enumerate(seed_data.CONDITIONS, 1):
-            conn.execute("INSERT INTO conditions(key,label,description,position) VALUES (?,?,?,?)",
-                         (key, label, desc, pos))
-
     if conn.execute("SELECT COUNT(*) FROM categories").fetchone()[0] == 0:
         for cpos, cat in enumerate(seed_data.CATEGORIES, 1):
             cid = conn.execute("INSERT INTO categories(code,name,position) VALUES (?,?,?)",
@@ -131,6 +146,6 @@ def _seed(conn, cfg):
                     (cid, cat["name"] if is_default else sname, spos, 1 if is_default else 0)).lastrowid
                 for ipos, it in enumerate(items, 1):
                     conn.execute(
-                        "INSERT INTO checklist_items(subcategory_id,position,name,description,kind,condition_key)"
-                        " VALUES (?,?,?,?,?,?)",
-                        (sid, ipos, it["name"], it["description"], it["kind"], it["condition_key"]))
+                        "INSERT INTO checklist_items(subcategory_id,position,name,description,kind)"
+                        " VALUES (?,?,?,?,?)",
+                        (sid, ipos, it["name"], it["description"], it["kind"]))

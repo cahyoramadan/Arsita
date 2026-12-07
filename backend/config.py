@@ -24,7 +24,6 @@ class Config:
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"
     SESSION_COOKIE_SECURE = _bool("ARSITA_COOKIE_SECURE", False)  # set 1 bila memakai HTTPS
-    SESSION_LIFETIME_HOURS = int(os.environ.get("ARSITA_SESSION_HOURS", "12"))
 
     # Kredensial awal untuk instalasi lokal; jangan gunakan untuk deployment.
     SEED_ADMIN_USERNAME = "admin"
