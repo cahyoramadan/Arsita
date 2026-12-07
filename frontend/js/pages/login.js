@@ -52,7 +52,7 @@ export function renderLogin(root, onSuccess) {
           h('span', { class: 'welcome-icon' }, icon('user')),
           h('span', { class: 'welcome-label', text: 'SELAMAT DATANG' })),
         h('h2', { text: 'Masuk ke ARSITA' }),
-        h('p', { class: 'login-description', text: 'Silakan masuk menggunakan akun yang diberikan oleh Admin.' }),
+        h('p', { class: 'login-description', text: 'Silakan masuk menggunakan akun yang diberikan.' }),
         form,
-        h('div', { class: 'login-note' }, icon('key'), h('span', { text: 'Gunakan akun resmi BPS Kota Bontang.' }))))));
+        h('div', { class: 'login-note' }, icon('key'), h('span', { text: 'Copyright © 2026 BPS Kota Bontang. All rights reserved.' }))))));
 }
