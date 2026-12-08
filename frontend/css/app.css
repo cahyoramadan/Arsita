@@ -298,6 +298,8 @@ table.tbl.doc-tbl { min-width: 760px; }
 .search input { padding-left: 34px; min-width: 240px; }
 .search svg.i { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--ink-3); }
 .toolbar .spacer { flex: 1; }
+.pagination { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 18px; border-top: 1px solid var(--line); }
+.pagination-actions { display: flex; align-items: center; gap: 10px; }
 
 /* kartu subkategori */
 .sub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
@@ -448,6 +450,8 @@ table.tbl.doc-tbl { min-width: 760px; }
   .toolbar { padding: 12px; }
   .toolbar .f, .toolbar .search { width: 100%; }
   .toolbar input, .toolbar select, .toolbar .search input { width: 100%; min-width: 0; }
+  .pagination { padding: 12px; }
+  .pagination-actions { width: 100%; justify-content: space-between; }
   .tree-row { padding: 12px; }
   .tree-row .row-actions { margin-left: 0; }
   .subcategory-list { padding: 0 12px 4px; }
@@ -557,6 +561,7 @@ table.tbl.doc-tbl { min-width: 760px; }
 .app[data-theme="dark"] .b-green { color: #75d69e; }
 .app[data-theme="dark"] .b-orange { color: #f0bc69; }
 .app[data-theme="dark"] .b-red { color: #ff9298; }
+.app[data-theme="dark"] .b-blue { color: #8fc5ff; }
 .app[data-theme="dark"] .b-gray { background: #2b394b; }
 .app[data-theme="dark"] .progress { background: #2a3748; }
 .app[data-theme="dark"] .ind.proses { color: #f0bc69; }
