@@ -58,6 +58,14 @@ Jalankan perintah berikut dari PowerShell pada folder utama proyek:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\arsita-service.ps1 start
 ```
 
+Jika pesan error menyebut `.venv\Scripts\python.exe` diblokir oleh kebijakan Windows
+("Application Control"), launcher secara otomatis mencoba Python sistem sebagai
+fallback. Pastikan dependensi terpasang untuk Python sistem:
+
+```powershell
+python -m pip install -r backend\requirements.txt
+```
+
 Launcher menyalakan server sebagai proses latar, sehingga tetap berjalan setelah jendela PowerShell ditutup. Tunggu sampai pesan alamat jaringan muncul. Buka alamat tersebut dari browser perangkat lain yang terhubung ke jaringan kantor yang sama.
 
 Perintah pengelolaan:

@@ -6,11 +6,38 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $ProjectRoot = $PSScriptRoot
-$Python = Join-Path $ProjectRoot '.venv\Scripts\python.exe'
-$PythonExecutable = $Python
-if (Test-Path -LiteralPath $Python) {
-  $basePython = & $Python -c "import sys; print(sys._base_executable)"
-  if ($LASTEXITCODE -eq 0 -and $basePython) { $PythonExecutable = $basePython.Trim() }
+$VenvPython = Join-Path $ProjectRoot '.venv\Scripts\python.exe'
+$Python = $VenvPython
+$PythonExecutable = $VenvPython
+
+if (Test-Path -LiteralPath $VenvPython) {
+  try {
+    $basePython = & $VenvPython -c "import sys; print(sys._base_executable)"
+    if ($LASTEXITCODE -eq 0 -and $basePython) { $PythonExecutable = $basePython.Trim() }
+  } catch {
+    $Python = $null
+  }
+}
+
+if (-not $Python -or -not (Test-Path -LiteralPath $PythonExecutable)) {
+  $PythonCandidates = @(
+    (Join-Path $env:LOCALAPPDATA 'Python\pythoncore-3.15-64\python.exe'),
+    (Get-Command 'python.exe' -All -ErrorAction SilentlyContinue |
+      Where-Object { $_.Source -and $_.Source -notmatch 'WindowsApps' } |
+      Select-Object -First 1 -ExpandProperty Source)
+  ) | Where-Object { $_ }
+
+  foreach ($candidate in ($PythonCandidates | Select-Object -Unique)) {
+    if (-not (Test-Path -LiteralPath $candidate)) { continue }
+    try {
+      & $candidate -c "import flask, waitress" | Out-Null
+      if ($LASTEXITCODE -eq 0) {
+        $Python = [System.IO.Path]::GetFullPath($candidate)
+        $PythonExecutable = $Python
+        break
+      }
+    } catch {}
+  }
 }
 $AppData = Join-Path $env:LOCALAPPDATA 'ARSITA'
 $ServiceDir = Join-Path $AppData 'service'
