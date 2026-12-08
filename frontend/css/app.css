@@ -321,7 +321,7 @@ table.tbl.doc-tbl { min-width: 760px; }
 .switch span { font-size: 12.5px; color: var(--ink-3); }
 .doc-name { font-weight: 600; }
 .doc-desc { font-size: 12.5px; color: var(--ink-3); margin-top: 3px; max-width: 760px; }
-.doc-desc.clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.doc-desc.clamp { display: -webkit-box; line-clamp: 2; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .link-btn { border: 0; background: none; color: var(--blue-700); cursor: pointer; padding: 0; font-size: 12.5px; font-weight: 600; }
 .row-inactive td { background: #fafbfc; color: var(--ink-3); }
 .file-cell b { display: block; font-weight: 600; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
