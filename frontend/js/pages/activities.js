@@ -1,6 +1,6 @@
 // Tabel kegiatan per subkategori + form tambah/ubah/hapus kegiatan.
-import { api, qs, state, isAdmin, isPic } from '../api.js';
-import { h, icon, fmtDateRange, indicator, empty, loading, toast, confirmDialog, formModal, field, clear } from '../ui.js';
+import { api, qs, state, isAdmin, isOperator } from '../api.js';
+import { h, icon, fmtDateRange, indicator, empty, toast, confirmDialog, formModal, field, clear } from '../ui.js';
 
 export async function render(ctx, subId) {
   const sub = await api.get(`/api/subcategories/${subId}`);
@@ -11,12 +11,12 @@ export async function render(ctx, subId) {
   ctx.setCrumbs(crumbs, { catId: sub.category_id, subId });
 
   const admin = isAdmin();
-  const canCreate = admin || isPic();
+  const operator = isOperator();
+  const canCreate = admin || operator;
   let pics = [];
-  if (admin) pics = (await api.get('/api/users?role=pic&active=1')).users;
+  if (admin || operator) pics = (await api.get('/api/pic-contacts')).pic_contacts;
 
   const f = { q: '', date_from: '', date_to: '', pic_id: '', status: '' };
-  const tbody = h('tbody');
   const count = h('span', { class: 'muted small' });
   const tableBox = h('div', { class: 'table-wrap' });
   let timer;
@@ -31,7 +31,7 @@ export async function render(ctx, subId) {
       h('div', { class: 'search' }, icon('search'), h('input', { type: 'text', placeholder: 'Nama, tempat, atau ID kegiatan', maxlength: 100,
         oninput: (e) => { f.q = e.target.value; reload(true); } }))),
     inp('date_from', 'date', 'Tanggal dari'), inp('date_to', 'date', 'Tanggal sampai'),
-    admin && sel('pic_id', 'PIC', [['', 'Semua PIC'], ...pics.map((p) => [p.id, p.full_name])]),
+    sel('pic_id', 'PIC', [['', 'Semua PIC'], ...pics.map((p) => [p.id, p.full_name])]),
     sel('status', 'Status dokumen', [['', 'Semua status'], ['lengkap', 'Lengkap'], ['proses', 'Sebagian diunggah'], ['belum', 'Belum ada']]),
     h('div', { class: 'spacer' }), count);
 
@@ -97,8 +97,7 @@ export async function deleteActivity(a, after) {
 
 export function activityForm({ activity, subId, pics, onSaved }) {
   const edit = !!activity;
-  const admin = isAdmin();
-  const picIds = new Set((activity ? activity.pics : []).map((p) => p.id));
+  const picContactId = activity?.pic_contact_id || activity?.pics?.[0]?.id;
   formModal({
     title: edit ? 'Edit Kegiatan' : 'Tambah Kegiatan', wide: true,
     dismissible: edit,
@@ -112,9 +111,11 @@ export function activityForm({ activity, subId, pics, onSaved }) {
         endDate.min = startDate.value;
         if (endDate.value && endDate.value < startDate.value) endDate.value = startDate.value;
       });
-      const picBox = h('div', { class: 'check-list' }, pics.length ? pics.map((p) => h('label', { class: 'check' },
-        h('input', { type: 'checkbox', name: 'pic', value: p.id, checked: picIds.has(p.id) }), p.full_name))
-        : h('div', { class: 'muted small', text: 'Belum ada akun PIC. Tambahkan di menu Akun PIC.' }));
+      const picSelect = h('select', { name: 'pic_contact_id', required: true },
+        h('option', { value: '', text: 'Pilih PIC' }),
+        pics.map((p) => h('option', { value: p.id, selected: p.id === picContactId,
+          disabled: !p.is_active && p.id !== picContactId },
+        `${p.full_name}${p.is_active ? '' : ' (nonaktif)'}`)));
       form.append(h('div', { class: 'form-grid' },
         h('div', { class: 'full' }, field('Nama kegiatan', h('input', { type: 'text', name: 'name', maxlength: 200,
           value: activity?.name || '', required: true }), { name: 'name' })),
@@ -122,14 +123,14 @@ export function activityForm({ activity, subId, pics, onSaved }) {
         field('Tanggal selesai', endDate, { name: 'activity_end_date' }),
         field('Tempat kegiatan', h('input', { type: 'text', name: 'location', maxlength: 200,
           value: activity?.location || '', required: true }), { name: 'location' }),
-        admin && h('div', { class: 'full' }, field('PIC', picBox, { name: 'pic_ids', hint: 'PIC hanya dapat melihat dan mengisi dokumen kegiatan yang ditugaskan kepadanya.' })),
+        field('PIC', picSelect, { name: 'pic_contact_id' }),
         h('div', { class: 'full' }, field('Keterangan tambahan', h('textarea', { name: 'notes', maxlength: 2000 }, activity?.notes || ''), { name: 'notes' }))));
     },
     submit: async (form, modal) => {
       const body = {
         name: form.name.value, activity_date: form.activity_date.value, activity_end_date: form.activity_end_date.value,
         location: form.location.value, notes: form.notes.value,
-        pic_ids: [...form.querySelectorAll('input[name=pic]:checked')].map((i) => Number(i.value)),
+        pic_contact_id: Number(form.pic_contact_id.value),
       };
       if (edit) await api.put(`/api/activities/${activity.id}`, body);
       else await api.post('/api/activities', { ...body, subcategory_id: subId });

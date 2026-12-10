@@ -1,0 +1,11 @@
+# Rahasia & data lokal
+.env
+.venv/
+storage/
+data/arsita.db
+data/secret.key
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/

@@ -3,3 +3,6 @@ pypdf>=4.0
 Pillow>=10.0
 reportlab>=4.0
 waitress>=3.0
+boto3>=1.36
+python-dotenv>=1.0
+psycopg[binary]>=3.2

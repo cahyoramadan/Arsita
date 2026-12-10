@@ -144,29 +144,71 @@ export function toast(message, type = 'ok') {
 }
 
 // ---- modal
-let openCount = 0;
-export function openModal({ title, content, actions = [], wide = false, onClose, dismissible = true }) {
-  const overlay = h('div', { class: 'overlay', role: 'dialog', 'aria-modal': 'true',
-    'data-theme': document.querySelector('.app')?.dataset.theme || 'light' });
-  const close = (result) => {
+const activeOverlays = [];
+let modalSeq = 0;
+const prefersReducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export function openModal({ title, content, actions = [], wide = false, onClose, dismissible = true, overlayClass = '', canClose }) {
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const titleId = `modal-title-${++modalSeq}`;
+  const overlay = h('div', {
+    class: 'overlay' + (overlayClass ? ` ${overlayClass}` : ''),
+    role: 'dialog',
+    'aria-modal': 'true',
+    'aria-labelledby': titleId,
+    'data-theme': document.querySelector('.app')?.dataset.theme || 'light',
+  });
+  let closed = false;
+  let isDismissible = dismissible;
+  const allowClose = () => !closed && (typeof canClose === 'function' ? canClose() : true);
+  const close = (result, force = false) => {
+    if (closed) return;
+    if (!force && !allowClose()) return;
+    closed = true;
     document.removeEventListener('keydown', onKey);
-    overlay.remove(); openCount--; if (onClose) onClose(result);
+    const idx = activeOverlays.indexOf(overlay);
+    if (idx !== -1) activeOverlays.splice(idx, 1);
+    overlay.classList.remove('is-open');
+    overlay.classList.add('is-closing');
+    if (onClose) onClose(result);
+    if (opener && opener.isConnected) setTimeout(() => opener.focus(), 10);
+    if (prefersReducedMotion()) overlay.remove();
+    else setTimeout(() => overlay.remove(), 260);
   };
   const onKey = (e) => {
-    if (dismissible && e.key === 'Escape' && openCount > 0 && overlay === document.body.lastElementChild) close();
+    if (isDismissible && e.key === 'Escape' && activeOverlays[activeOverlays.length - 1] === overlay) close();
   };
+  const closeBtn = dismissible
+    ? h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Tutup', onclick: () => close() }, icon('x'))
+    : null;
   const modal = h('div', { class: 'modal' + (wide ? ' wide' : '') },
-    h('div', { class: 'modal-h' }, h('h2', { text: title }),
-      dismissible && h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Tutup', onclick: () => close() }, icon('x'))),
+    h('div', { class: 'modal-h' }, h('h2', { id: titleId, text: title }), closeBtn),
     h('div', { class: 'modal-b' }, content),
     actions.length ? h('div', { class: 'modal-f' }, actions) : null);
   overlay.append(modal);
-  if (dismissible) overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
+  if (dismissible) {
+    overlay.addEventListener('mousedown', (e) => { if (e.target === overlay && isDismissible) close(); });
+  }
   document.addEventListener('keydown', onKey);
-  document.body.append(overlay); openCount++;
-  const f = modal.querySelector('input:not([type=hidden]),select,textarea');
-  if (f) setTimeout(() => f.focus(), 30);
-  return { close, el: modal };
+  activeOverlays.push(overlay);
+  document.body.append(overlay);
+  if (prefersReducedMotion()) overlay.classList.add('is-open');
+  else {
+    void overlay.offsetHeight;
+    requestAnimationFrame(() => { if (!closed) overlay.classList.add('is-open'); });
+  }
+  const f = modal.querySelector('input:not([type=hidden]),select,textarea,button:not([aria-label="Tutup"])')
+    || modal.querySelector('button');
+  if (f) setTimeout(() => { if (!closed) f.focus(); }, 40);
+  return {
+    close: (result) => close(result, true),
+    el: modal,
+    overlay,
+    setBusy: (busy) => {
+      isDismissible = dismissible && !busy;
+      if (closeBtn) closeBtn.disabled = !!busy;
+    },
+  };
 }
 
 export function confirmDialog({ title, message, confirmText = 'Ya, Hapus', cancelText = 'Batal', danger = true }) {

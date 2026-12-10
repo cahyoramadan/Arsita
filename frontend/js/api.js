@@ -46,4 +46,4 @@ export async function loadSession() {
 export function setCsrf(t) { csrf = t; }
 export async function loadNav() { state.nav = (await api.get('/api/nav')).categories; return state.nav; }
 export const isAdmin = () => state.user && state.user.role === 'admin';
-export const isPic = () => state.user && state.user.role === 'pic';
+export const isOperator = () => state.user && state.user.role === 'operator';

@@ -44,7 +44,11 @@ export async function render(ctx) {
       build: (f) => f.append(h('div', { class: 'form-grid' },
         h('div', { class: 'full' }, field('Nama kategori', h('input', { type: 'text', name: 'name', maxlength: 150,
           value: cat?.name || '', required: true }), { name: 'name' })),
-        field('Kode akun belanja', h('input', { type: 'text', name: 'code', maxlength: 20, value: cat?.code || '' }), { name: 'code', hint: 'Opsional, mis. 521211.' }),
+        field('Kode akun belanja', h('input', {
+          type: 'text', name: 'code', maxlength: 7, inputmode: 'numeric', pattern: '[0-9]{1,7}',
+          value: cat?.code || '',
+          oninput: (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 7); },
+        }), { name: 'code', hint: 'Opsional, angka maksimal 7 digit (mis. 521211).' }),
         h('div', { class: 'full' }, field('Ikon kategori', iconPicker, { hint: 'Pilih ikon agar kategori lebih mudah dikenali.' })))),
       submit: async (f, m) => {
         const body = { name: f.name.value, code: f.code.value, icon_key: selectedIcon };

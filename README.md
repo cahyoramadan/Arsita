@@ -2,7 +2,7 @@
 
 ARSITA (Arsip Sistem Informasi Terpadu dan Akuntabel) adalah aplikasi web internal untuk mengelola kegiatan dan dokumen pertanggungjawaban/tagihan pembayaran. Aplikasi membantu pengguna memeriksa kelengkapan dokumen berdasarkan kategori belanja, memantau progres, serta menggabungkan dokumen menjadi satu PDF.
 
-Frontend menggunakan HTML, CSS, dan JavaScript. Backend menggunakan Python, Flask, dan SQLite untuk login, hak akses, data kegiatan, dan pengelolaan dokumen. Aplikasi disajikan oleh Waitress, web server yang sesuai untuk penggunaan internal pada Windows.
+Frontend menggunakan HTML, CSS, dan JavaScript. Backend menggunakan Python, Flask, dan PostgreSQL untuk login, hak akses, data kegiatan, dan metadata dokumen. SQLite tetap didukung untuk pengujian dan instalasi lokal tanpa `ARSITA_DATABASE_URL`. Aplikasi disajikan oleh Waitress, web server yang sesuai untuk penggunaan internal pada Windows.
 
 ## Akses dari perangkat
 
@@ -18,15 +18,16 @@ Perangkat pengguna tidak perlu memasang Python atau menjalankan script. Python h
 ## Fitur utama
 
 - Ringkasan jumlah kegiatan dan status kelengkapan dokumen.
-- Menu Seluruh Kegiatan untuk mencari dan memfilter kegiatan berdasarkan tanggal, PIC, dan status dokumen (hanya untuk melihat).
+- Menu Seluruh Kegiatan untuk mencari dan memfilter kegiatan berdasarkan tanggal, PIC, dan status dokumen serta langsung membuka halaman detail/unggah dokumen.
 - Pengelompokan kegiatan berdasarkan kategori dan subkategori belanja.
 - Checklist dokumen wajib dan opsional; syarat khusus dicatat di keterangan/ketentuan.
+- Katalog dokumen terpusat yang dapat dipakai ulang pada checklist beberapa subkategori; definisi yang diedit berlaku ke semua pemakaian.
 - Pencatatan kegiatan, PIC, serta riwayat unggahan.
 - Pencatatan tanggal mulai dan tanggal selesai untuk setiap kegiatan.
-- Unggah dan unduh dokumen serta penggabungan dokumen kegiatan menjadi PDF.
-- Checklist dapat memakai format PDF atau Editor Teks dengan gambar (maks. 25 MB), tabel, layout margin/kertas/orientasi, dan aliran otomatis ke halaman berikutnya; isi editor otomatis dibuat menjadi PDF.
-- Pilihan mode terang/gelap melalui ikon tema di bilah atas.
-- Pengelolaan akun PIC/Operator, ikon kategori, dan checklist.
+- Unggah dan unduh dokumen, **Ambil dari Arsip** (menggunakan ulang berkas PDF yang sudah tersimpan pada kegiatan/subkategori lain tanpa menduplikasi file di R2, lengkap dengan pencarian, filter, preview, keterangan `Salinan dari`, dan log Admin), serta penggabungan dokumen kegiatan menjadi PDF.
+- Checklist dapat memakai format PDF, Teks Editor (dengan gambar maks. 25 MB, tabel, layout margin/kertas/orientasi, dan aliran otomatis ke halaman berikutnya), atau format campuran **PDF / Teks Editor** (seperti pada Notula) sehingga pengguna dapat memilih unggah `.pdf` langsung atau menulis di editor; isi editor otomatis dibuat menjadi PDF.
+- Pilihan mode terang/gelap, Edit Profil (khusus Operator: ubah nama lengkap & password), dan Keluar terpadu pada menu Profil di pojok kanan atas.
+- Pengelolaan akun Operator, kontak PIC (bukan akun login), ikon kategori, katalog dokumen, dan checklist subkategori.
 - Batas ukuran PDF tetap **10 MB per file**.
 - Tampilan responsif dan animasi ringan.
 
@@ -103,13 +104,15 @@ Pada inisialisasi database yang benar-benar baru, ARSITA membuat akun awal:
 | --- | --- |
 | `admin` | `admin` |
 
-Akun awal hanya dibuat jika database belum memiliki pengguna. ARSITA tidak menyediakan fitur ubah password mandiri; Admin dapat mengatur ulang password PIC dan Operator. Jangan gunakan kredensial awal pada jaringan yang tidak tepercaya.
+Pada database baru, akun awal dibuat hanya jika belum ada pengguna. Operator dapat mengubah nama lengkap dan password sendiri melalui menu **Edit Profil** (wajib memasukkan password saat ini), dan Admin juga dapat mengatur ulang password Operator. Akun Admin tidak diubah melalui menu Edit Profil maupun Manajemen Akun. Jangan gunakan kredensial awal pada jaringan yang tidak tepercaya.
 
-- **Admin** adalah peran khusus dengan akses ke semua fitur dan semua kegiatan. Admin dapat mengelola akun PIC/Operator, kategori, ikon, checklist, dan kegiatan. Akun Admin tidak dapat dibuat dari menu Manajemen Akun.
-- **PIC** hanya mengakses kegiatan yang menjadi tanggung jawabnya. PIC dapat menginput dokumen dan menambah kegiatan.
-- **Operator** dapat mengakses semua kegiatan untuk menginput atau mengganti dokumen serta melihat progres dan mengunduh PDF gabungan. Operator tidak dapat menghapus dokumen, mengubah ketentuan kegiatan, membuat kegiatan, atau membuka fitur pengelolaan.
+- **Admin** memiliki akses ke semua kegiatan, log/riwayat aktivitas (siapa yang membuat/mengubah kegiatan serta mengunggah/mengganti/menghapus dokumen), dan fitur pengelolaan. Admin dapat mengelola akun Operator, kontak PIC, kategori, katalog dokumen, checklist, serta mengedit/menghapus kegiatan. Akun Admin tidak dapat dibuat atau diubah dari menu Manajemen Akun.
+- **Operator** adalah pengguna operasional aplikasi yang dapat melihat dan mengelola seluruh kegiatan (membuat kegiatan baru, mengunggah, mengganti, dan menghapus dokumen, serta mengunduh PDF gabungan). Operator tidak perlu dipilih saat pembuatan kegiatan dan tidak dapat melihat log riwayat pelaku, mengedit/menghapus kegiatan, maupun mengelola akun, kontak PIC, kategori, atau checklist.
+- **PIC** adalah nama kontak yang dipilih untuk satu kegiatan; PIC bukan pengguna login dan tidak memiliki hak akses aplikasi. Satu kontak PIC dapat digunakan pada banyak kegiatan. Setiap kegiatan memiliki tepat satu PIC.
 
-Akun lama ber-role **User** akan dimigrasikan menjadi **Operator** dan mendapat akses input ke semua kegiatan. Bila database lama masih memiliki akun pada role **Operator** legacy, aplikasi akan berhenti saat startup agar Admin dapat menentukan role setiap akun secara manual, bukan mengubah hak aksesnya otomatis. Setelah database dicadangkan dan akun legacy dipindahkan ke role yang dipilih, tandai keputusan migrasi secara eksplisit dengan SQL `INSERT INTO app_settings(key,value) VALUES ('role_model_version','2');`, lalu jalankan ulang server.
+Saat migrasi database SQLite lama, akun PIC diubah menjadi kontak PIC dan tidak lagi dapat login; akun Admin serta hash password-nya dipertahankan. Penugasan PIC/Operator lama yang tidak tunggal atau tidak jelas tidak ditebak otomatis. Aplikasi menghentikan migrasi SQLite lokal dengan daftar kegiatan yang perlu dipetakan; migrasi PostgreSQL dijelaskan pada bagian berikutnya.
+
+Admin mengelola definisi dokumen melalui menu **Kelola Dokumen**, kemudian memilih dokumen tersebut pada checklist setiap subkategori. Setiap entri checklist lama dipindahkan ke katalog sebagai definisi tersendiri dan pemakaian lamanya dipertahankan; entri yang namanya sama tidak digabung otomatis. Definisi yang diedit berlaku untuk semua subkategori yang menggunakannya. Dokumen katalog tidak dapat dihapus selama masih dipakai, dan dokumen tidak dapat dilepas dari checklist selama masih memiliki unggahan pada kegiatan.
 
 ## Data dan file
 
@@ -117,24 +120,105 @@ Data tetap tersimpan saat server dihentikan atau dimulai ulang.
 
 | Lokasi | Isi |
 | --- | --- |
-| `data\arsita.db` | Database SQLite: akun, kegiatan, kategori, checklist, dan metadata dokumen. |
+| PostgreSQL (`ARSITA_DATABASE_URL`) | Akun, kegiatan, kategori, checklist, kontak PIC, dan metadata dokumen. |
+| `data\arsita.db` | Database SQLite lokal bila `ARSITA_DATABASE_URL` tidak diatur, serta sumber migrasi. |
 | `data\secret.key` | Kunci rahasia sesi aplikasi. Jangan bagikan atau hapus saat aplikasi digunakan. |
-| `storage\uploads\` | Dokumen PDF yang diunggah. |
-| `storage\merged\` | PDF hasil penggabungan dokumen. |
+| `storage\uploads\` | Dokumen PDF yang diunggah (hanya saat penyimpanan lokal/fallback). |
+| `storage\merged\` | PDF hasil penggabungan dokumen (hanya saat penyimpanan lokal/fallback). |
 | `asset\logo-bps.png` | Logo BPS yang digunakan aplikasi dan favicon. |
 | `%LOCALAPPDATA%\ARSITA\logs\` | Log standar dan log error server. |
 | `%LOCALAPPDATA%\ARSITA\service\` | Catatan PID untuk mengelola proses server. |
 
+Dokumen PDF, gambar editor, dan PDF gabungan disimpan di **Cloudflare R2** saat kredensial R2 tersedia. Folder `storage\` hanya dipakai sebagai cadangan lokal, untuk pengujian, dan sebagai sumber migrasi file lama.
+
+### Migrasi SQLite ke PostgreSQL
+
+Siapkan database PostgreSQL kosong, salin `.env.example` menjadi `.env`, lalu atur `ARSITA_DATABASE_URL`. Hentikan server dan cadangkan database SQLite terlebih dahulu. Migrasi tidak mengubah file SQLite sumber.
+
+```powershell
+.\.venv\Scripts\python.exe -m backend.pg_migrate --sqlite-path data\arsita.db
+```
+
+Jika skrip melaporkan kegiatan yang belum memiliki tepat satu PIC atau Operator, sediakan `--mapping-file` berisi keputusan manual untuk kegiatan tersebut. PIC tunggal yang sudah tersimpan dan satu Operator yang sudah ditetapkan akan terdeteksi otomatis. Contoh pemetaan:
+
+```json
+{
+  "activities": {
+    "12": { "pic_user_id": 4, "operator_id": 7 },
+    "13": { "pic_name": "Nama PIC", "operator_id": 8 }
+  }
+}
+```
+
+`pic_user_id` merujuk ke akun PIC lama yang memang ditautkan pada kegiatan tersebut; `pic_name` digunakan jika nama PIC lama belum tercatat sebagai akun. `operator_id` merujuk ke ID akun Operator lama. Skrip menolak target PostgreSQL yang sudah berisi data dan mempertahankan Admin tanpa mengubah hash password-nya. Setelah migrasi berhasil, jalankan server seperti biasa; aplikasi akan menggunakan PostgreSQL dari `ARSITA_DATABASE_URL`. SQLite tetap tidak dihapus sebagai cadangan.
+
 Saat aplikasi diperbarui, tanggal selesai ditambahkan otomatis. Kegiatan lama tetap memakai tanggal sebelumnya sebagai tanggal mulai sekaligus tanggal selesai.
 
-Untuk membuat cadangan, hentikan server terlebih dahulu, lalu salin folder `data\` dan `storage\` ke lokasi cadangan yang aman. Jangan menghapus `data\secret.key` atau file database untuk sekadar memuat ulang server.
+Untuk membuat cadangan, hentikan server terlebih dahulu. Jika memakai PostgreSQL, buat cadangan dengan `pg_dump`; jika memakai SQLite, salin `data\arsita.db`. Simpan `data\secret.key` secara aman dan jangan menghapusnya saat aplikasi masih digunakan. Bila memakai R2, unduh/ekspor bucket `arsita-storage` sebagai cadangan berkas; folder `storage\` hanya perlu disalin bila masih dipakai.
+
+## Penyimpanan Cloudflare R2
+
+### Membuat bucket dan token
+
+1. Masuk ke **Cloudflare Dashboard → R2 Object Storage**, lalu buat bucket `arsita-storage` dengan **Public Access dimatikan**.
+2. Catat **Account ID** pada halaman R2 Overview.
+3. Buat token lewat **Manage R2 API Tokens → Create API Token**:
+   - Permission: **Object Read & Write**
+   - Scope: **hanya bucket `arsita-storage`**
+   - Simpan **Access Key ID** dan **Secret Access Key** (secret hanya tampil sekali).
+4. Tidak perlu CORS, custom domain, atau public URL: browser selalu mengakses berkas lewat backend.
+
+### Mengisi konfigurasi
+
+Salin `.env.example` menjadi `.env`, lalu isi:
+
+```env
+ARSITA_STORAGE_BACKEND=r2
+R2_ACCOUNT_ID=<account-id>
+R2_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+R2_BUCKET=arsita-storage
+R2_ACCESS_KEY_ID=<access-key>
+R2_SECRET_ACCESS_KEY=<secret-key>
+```
+
+`R2_ENDPOINT` **tidak** memuat nama bucket. File `.env` berisi rahasia dan tidak boleh di-commit. Jika `ARSITA_STORAGE_BACKEND=r2` tetapi kredensial belum lengkap, server sengaja gagal start agar tidak diam-diam menulis ke disk.
+
+### Susunan object
+
+```text
+arsita-storage/
+├── editor-teks/<YYYY>/<MM>/<uuid>.<jpg|png>
+├── dokumen-pendukung/<folder>/<YYYY-unggah>/<MM-unggah>/<DD-MM-YYYY>-<nama-kegiatan>/<item>_<uuid>_<nama-asli>.pdf
+└── pdf-gabungan/<kode-kegiatan>/<uuid>.pdf
+```
+
+Folder tahun/bulan pada dokumen pendukung berdasarkan waktu unggah. Nama folder kegiatan memakai tanggal mulai kegiatan dengan format `DD-MM-YYYY`, diikuti nama kegiatan yang telah diamankan sebagai nama folder, misalnya `05-03-2026-Kegiatan_Sintuk`. Untuk kegiatan beberapa hari, yang dipakai adalah tanggal mulainya. `<folder>` ditentukan otomatis dari nama dokumen: folder standar seperti `kak`, `form-permintaan`, atau `notula` untuk dokumen baku, serta slug aman dari nama dokumen untuk lampiran lain (misalnya lampiran `Anu` memakai folder `anu`).
+
+Setiap object juga diberi metadata `original-name`, `activity-id`, `activity-code`, `item-id`, `item-name`, `storage-folder`, `uploaded-by`, dan `uploaded-at`.
+
+### Memindahkan file lama
+
+Hentikan server, isi `.env`, lalu jalankan dari folder proyek:
+
+```powershell
+.\.venv\Scripts\python.exe -m backend.r2_migrate --dry-run
+.\.venv\Scripts\python.exe -m backend.r2_migrate
+```
+
+Script mengunggah dokumen dan PDF gabungan lama, mengganti `stored_name` menjadi key R2, serta mengekstrak gambar base64 lama menjadi objek `editor-teks/...`. Script bersifat idempotent dan **tidak menghapus file lokal**. Setelah unduhan dari R2 diverifikasi, arsipkan atau hapus folder `storage\`.
+
+### Pemeriksaan
+
+Buka `http://127.0.0.1:5000/api/health`; nilai `storage.backend` harus `r2`. Lalu unggah, ganti, unduh, dan hapus satu dokumen, muat PDF gabungan, dan sisipkan gambar di editor. Object harus muncul/hilang di dashboard R2 sesuai tindakan tersebut.
 
 ## Konfigurasi teknis
 
 - Batas unggahan PDF adalah **10 MB per file** dan tidak dapat diubah dari aplikasi.
+- Gambar editor (PNG/JPEG) dibatasi **25 MB** per gambar.
 - Sesi menggunakan cookie sementara: refresh halaman tidak mengeluarkan pengguna dan sesi biasanya berakhir saat browser ditutup sepenuhnya (tergantung fitur pemulihan sesi browser). Menutup satu tab/window saat browser masih berjalan tidak selalu mengakhiri sesi.
-- Pengaturan dasar dapat dikonfigurasi melalui environment variable, misalnya `ARSITA_DB`, `ARSITA_DATA_DIR`, dan `ARSITA_STORAGE_DIR`.
+- Pengaturan dasar dapat dikonfigurasi melalui environment variable, misalnya `ARSITA_DATABASE_URL`, `ARSITA_DB`, `ARSITA_DATA_DIR`, `ARSITA_STORAGE_DIR`, `ARSITA_STORAGE_BACKEND`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_ENDPOINT`, dan `R2_PREFIX`.
 - Opsi `ARSITA_COOKIE_SECURE` perlu diaktifkan hanya saat aplikasi disajikan melalui HTTPS.
+
 
 Nilai konfigurasi bawaan dapat dilihat di `backend\config.py`.
 
@@ -166,6 +250,13 @@ ARSITA menggunakan port `5000`. Jika port itu dipakai aplikasi lain, server tida
 
 Pastikan Python tersedia di PC host dan penyiapan pertama kali sudah selesai. Jika paket belum terpasang, ulangi perintah pemasangan dependensi.
 
+### Gagal terhubung ke Cloudflare R2
+
+- Pastikan `R2_ENDPOINT` berformat `https://<account-id>.r2.cloudflarestorage.com` tanpa nama bucket.
+- Pastikan token R2 berizin **Object Read & Write** dan scope-nya mencakup bucket `arsita-storage`.
+- Bila server menolak start dengan pesan konfigurasi R2 belum lengkap, isi `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, dan `R2_BUCKET` di `.env`.
+- `/api/health` menampilkan backend penyimpanan yang sedang aktif tanpa membocorkan kredensial.
+
 ### Tidak dapat login
 
 Periksa username dan password. `admin` / `admin` hanya berlaku untuk database baru yang belum memiliki akun. Jika database sudah pernah digunakan, gunakan kredensial yang terdaftar atau minta bantuan Admin.
@@ -173,11 +264,11 @@ Periksa username dan password. `admin` / `admin` hanya berlaku untuk database ba
 ## Struktur proyek
 
 ```text
-backend\       Flask API, autentikasi, database, dan konfigurasi
+backend\       Flask API, autentikasi, database, penyimpanan (R2/lokal), dan konfigurasi
 frontend\      Halaman HTML, stylesheet, dan modul JavaScript
 asset\         Logo aplikasi
-data\          Database SQLite dan kunci sesi
-storage\       Dokumen unggahan dan hasil PDF gabungan
+data\          Database SQLite lokal/sumber migrasi dan kunci sesi
+storage\       Cadangan lokal/pengujian berkas (sumber migrasi R2)
 tests\         Pengujian alur aplikasi
 arsita-service.ps1  Pengelola proses start, stop, restart, dan aturan firewall
 ```

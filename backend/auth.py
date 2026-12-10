@@ -99,22 +99,21 @@ def role_required(*roles):
 
 
 admin_required = role_required("admin")
-activity_creator_required = role_required("admin", "pic")
+activity_creator_required = role_required("admin", "operator")
 
 
 def can_access_activity(db, user, activity_id):
-    """Admins and Operators see all activities; PICs see only their assignments."""
-    if user["role"] in ("admin", "operator"):
-        return True
-    if user["role"] != "pic":
-        return False
-    return db.execute("SELECT 1 FROM activity_pics WHERE activity_id=? AND user_id=?",
-                      (activity_id, user["id"])).fetchone() is not None
+    """Admins and Operators share access to activities; audit logs remain Admin-only."""
+    return user["role"] in ("admin", "operator")
+
+
+def can_view_history(user):
+    return user["role"] == "admin"
 
 
 def can_upload(user):
-    return user["role"] in ("admin", "pic", "operator")
+    return user["role"] in ("admin", "operator")
 
 
 def can_delete_document(user):
-    return user["role"] in ("admin", "pic") and can_upload(user)
+    return user["role"] in ("admin", "operator") and can_upload(user)

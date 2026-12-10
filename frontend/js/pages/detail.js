@@ -1,6 +1,7 @@
 // Halaman detail kegiatan: informasi, kelengkapan, upload/ganti/hapus dokumen, PDF gabungan, riwayat.
 import { api, state, isAdmin } from '../api.js';
 import { h, icon, fmtDateRange, fmtDateTime, fmtSize, progressBar, statusBadge, empty, toast, confirmDialog, clear, field, openModal } from '../ui.js';
+import { FORMAT } from '../document_fields.js';
 import { activityForm, deleteActivity } from './activities.js';
 
 const MAX_EDITOR_HTML_CHARS = 36 * 1024 * 1024;
@@ -35,8 +36,8 @@ export async function render(ctx, id) {
         h('div', { class: 'actions' },
           h('a', { class: 'btn ghost', href: `#/sub/${d.subcategory_id}` }, 'Kembali ke daftar'),
           admin && h('button', { class: 'btn secondary', onclick: async () => {
-            const pics = (await api.get('/api/users?role=pic&active=1')).users;
-            activityForm({ activity: d, pics, onSaved: reloadAll });
+            const contacts = await api.get('/api/pic-contacts');
+            activityForm({ activity: d, pics: contacts.pic_contacts, onSaved: reloadAll });
           } }, icon('edit'), 'Edit'),
           admin && h('button', { class: 'btn danger-o', onclick: () => deleteActivity(d, async () => { location.hash = `#/sub/${d.subcategory_id}`; }) }, icon('trash'), 'Hapus'))),
       h('section', { class: 'card' }, h('div', { class: 'card-b' },
@@ -44,6 +45,7 @@ export async function render(ctx, id) {
           info('Nama kegiatan', d.name), info('Periode kegiatan', fmtDateRange(d.activity_date, d.activity_end_date)),
           info('Tempat kegiatan', d.location),
           info('Nama PIC', d.pics.map((p) => p.name).join(', ') || '—'),
+          admin && info('Diinput oleh', d.created_by_name || '—'),
           info('Kategori belanja', d.category_name + (d.category_code ? ` (${d.category_code})` : '')),
           info('Subkategori belanja', d.subcategory_name)),
         d.notes && h('div', { style: 'margin-top:16px;padding-top:14px;border-top:1px solid var(--line)' },
@@ -87,28 +89,224 @@ export async function render(ctx, id) {
     history = null;
   }
 
-  function pick(item) {
-    const input = h('input', { type: 'file', accept: 'application/pdf,.pdf', class: 'hidden' });
-    input.addEventListener('change', () => { const f = input.files[0]; if (f) doUpload(item, f); input.remove(); });
-    document.body.append(input); input.click();
+  function validatePdfFile(file) {
+    if (!file) return 'Pilih file PDF terlebih dahulu.';
+    if (!/\.pdf$/i.test(file.name)) return 'File harus berformat PDF (.pdf).';
+    if (file.size === 0) return 'File PDF kosong atau tidak valid.';
+    if (file.size > state.maxMb * 1024 * 1024) return `Ukuran file melebihi batas ${state.maxMb} MB.`;
+    return null;
   }
 
-  async function doUpload(item, file) {
-    if (!/\.pdf$/i.test(file.name)) { toast('File harus berformat PDF (.pdf).', 'err'); return; }
-    if (file.size > state.maxMb * 1024 * 1024) { toast(`Ukuran file melebihi batas ${state.maxMb} MB.`, 'err'); return; }
-    busy.add(item.id); redraw();
-    try {
-      const res = await api.upload(`/api/activities/${id}/items/${item.id}/document`, file);
-      d = res; toast(res.action === 'replace' ? `"${item.name}" berhasil diganti.` : `"${item.name}" berhasil diunggah.`);
-      afterChange(res);
-    } catch (e) { toast(e.message, 'err'); }
-    finally { busy.delete(item.id); redraw(); }
+  function cleanFilenamePart(value) {
+    return String(value || '').replace(/[\\/:*?"<>|]/g, '-').trim();
+  }
+
+  function openUploadModal(item) {
+    const isReplace = Boolean(item.document);
+    let selectedFile = null;
+    let uploading = false;
+    let dragDepth = 0;
+
+    const input = h('input', { type: 'file', accept: 'application/pdf,.pdf', class: 'hidden' });
+    const errBox = h('div', { class: 'alert err hidden', role: 'alert' }, icon('alert'), h('div'));
+    const errText = errBox.lastElementChild;
+
+    const fileNameEl = h('div', { class: 'upload-file-name' });
+    const fileMetaEl = h('div', { class: 'upload-file-meta' });
+    const removeFileBtn = h('button', {
+      class: 'icon-btn',
+      type: 'button',
+      'aria-label': 'Hapus file terpilih',
+      title: 'Hapus file terpilih',
+      onclick: () => {
+        if (uploading) return;
+        selectedFile = null;
+        input.value = '';
+        syncState();
+      },
+    }, icon('x'));
+    const fileCard = h('div', { class: 'upload-file-card hidden' },
+      h('div', { class: 'upload-file-ico' }, icon('file')),
+      h('div', { class: 'upload-file-info' }, fileNameEl, fileMetaEl),
+      removeFileBtn);
+
+    function openFilePicker() {
+      if (uploading) return;
+      input.value = '';
+      input.click();
+    }
+
+    const browseBtn = h('button', {
+      class: 'btn secondary sm',
+      type: 'button',
+      onclick: () => openFilePicker(),
+    }, icon('folder'), 'Pilih File PDF');
+
+    const dropzone = h('div', { class: 'upload-dropzone' },
+      h('div', { class: 'upload-drop-ico' }, icon('upload', 'lg')),
+      h('div', { class: 'upload-drop-title', text: 'Seret dan lepas file .pdf ke area ini' }),
+      h('div', { class: 'upload-drop-sub', text: 'atau pilih langsung dari direktori lokal perangkat Anda' }),
+      browseBtn,
+      h('div', { class: 'upload-drop-meta', text: `Khusus format .pdf · Maksimal ${state.maxMb} MB` }),
+      input);
+
+    const submitLabel = isReplace ? 'Ganti Dokumen' : 'Unggah Dokumen';
+    const cancelBtn = h('button', { class: 'btn ghost', type: 'button', onclick: () => modal.close() }, 'Batal');
+    const submitBtn = h('button', { class: 'btn', type: 'button', disabled: true }, icon('upload'), submitLabel);
+
+    function setError(message) {
+      if (!message) {
+        errBox.classList.add('hidden');
+        errText.textContent = '';
+        dropzone.classList.remove('has-error');
+        return;
+      }
+      errText.textContent = message;
+      errBox.classList.remove('hidden');
+      dropzone.classList.add('has-error');
+    }
+
+    function syncState() {
+      if (selectedFile) {
+        fileNameEl.textContent = selectedFile.name;
+        fileNameEl.title = selectedFile.name;
+        fileMetaEl.textContent = `${fmtSize(selectedFile.size)} · Format PDF valid`;
+        fileCard.classList.remove('hidden');
+      } else {
+        fileCard.classList.add('hidden');
+        fileNameEl.textContent = '';
+        fileMetaEl.textContent = '';
+      }
+      submitBtn.disabled = uploading || !selectedFile;
+      cancelBtn.disabled = uploading;
+      browseBtn.disabled = uploading;
+      removeFileBtn.disabled = uploading;
+      dropzone.classList.toggle('is-disabled', uploading);
+    }
+
+    function handleCandidate(file) {
+      const validationError = validatePdfFile(file);
+      if (validationError) {
+        selectedFile = null;
+        input.value = '';
+        setError(validationError);
+        syncState();
+        return;
+      }
+      setError('');
+      selectedFile = file;
+      syncState();
+    }
+
+    input.addEventListener('change', () => {
+      const file = input.files && input.files[0];
+      if (file) handleCandidate(file);
+    });
+
+    dropzone.addEventListener('click', (e) => {
+      if (e.target.closest('button')) return;
+      openFilePicker();
+    });
+    dropzone.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (uploading) return;
+      dragDepth += 1;
+      dropzone.classList.add('is-dragover');
+    });
+    dropzone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!uploading && e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    });
+    dropzone.addEventListener('dragleave', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) dropzone.classList.remove('is-dragover');
+    });
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dragDepth = 0;
+      dropzone.classList.remove('is-dragover');
+      if (uploading) return;
+      const files = Array.from(e.dataTransfer?.files || []);
+      if (!files.length) return;
+      if (files.length > 1) {
+        selectedFile = null;
+        input.value = '';
+        setError('Unggah satu file PDF dalam satu waktu.');
+        syncState();
+        return;
+      }
+      handleCandidate(files[0]);
+    });
+
+    const exampleName = `${cleanFilenamePart(item.name)}-${cleanFilenamePart(d.name)}.pdf`;
+    const replacesEditor = item.document?.source === 'editor';
+    const body = h('div', { class: 'upload-modal-body' },
+      h('div', { class: 'upload-target' },
+        h('span', { class: 'upload-target-label', text: 'Dokumen Checklist' }),
+        h('div', { class: 'upload-target-name', text: item.name }),
+        isReplace && h('div', { class: 'upload-target-prev', text: `File saat ini: ${item.document.file_name}` })),
+      replacesEditor && h('div', { class: 'alert warn' },
+        icon('alert'),
+        h('div', { text: 'Dokumen saat ini dibuat melalui Teks Editor. Mengunggah file PDF akan menggantikan isi Teks Editor dan gambar di dalamnya.' })),
+      h('div', { class: 'upload-rule' },
+        icon('alert'),
+        h('div', null,
+          h('span', { class: 'upload-rule-title', text: 'Ketentuan Tambahan' }),
+          h('div', { class: 'upload-rule-main', text: 'Nama Dokumen harus menyesuaikan "Nama Dokumen-Agenda"' }),
+          h('div', { class: 'upload-rule-example', text: `Contoh: ${exampleName}` }))),
+      dropzone,
+      fileCard,
+      errBox);
+
+    let modal;
+    submitBtn.addEventListener('click', async () => {
+      if (!selectedFile || uploading) return;
+      uploading = true;
+      setError('');
+      modal.setBusy(true);
+      submitBtn.replaceChildren(h('span', { class: 'spinner sm', 'aria-hidden': 'true' }), ' Mengunggah...');
+      syncState();
+      busy.add(item.id);
+      redraw();
+      try {
+        const res = await api.upload(`/api/activities/${id}/items/${item.id}/document`, selectedFile);
+        d = res;
+        toast(res.action === 'replace' ? `"${item.name}" berhasil diganti.` : `"${item.name}" berhasil diunggah.`);
+        afterChange(res);
+        modal.close();
+      } catch (err) {
+        uploading = false;
+        modal.setBusy(false);
+        submitBtn.replaceChildren(icon('upload'), submitLabel);
+        setError(err.message || 'Gagal mengunggah dokumen.');
+        syncState();
+      } finally {
+        busy.delete(item.id);
+        redraw();
+      }
+    });
+
+    modal = openModal({
+      title: isReplace ? 'Ganti Dokumen PDF' : 'Unggah Dokumen PDF',
+      content: body,
+      actions: [cancelBtn, submitBtn],
+      overlayClass: 'upload-overlay',
+      canClose: () => !uploading,
+    });
+    modal.overlay.addEventListener('dragover', (e) => e.preventDefault());
+    modal.overlay.addEventListener('drop', (e) => e.preventDefault());
   }
 
   async function openEditor(item) {
     let initialContent = '';
     let layout = { margin: 'normal', paper: 'a4', orientation: 'portrait' };
-    if (item.document) {
+    const replacesPdf = Boolean(item.document && item.document.source !== 'editor');
+    if (item.document && item.document.source === 'editor') {
       busy.add(item.id); redraw();
       try {
         const editorDocument = await api.get(`/api/documents/${item.document.id}/editor`);
@@ -275,7 +473,7 @@ export async function render(ctx, id) {
         onclick: () => {
           const input = h('input', { type: 'file', accept: 'image/png,image/jpeg', class: 'hidden' });
           input.addEventListener('cancel', () => input.remove(), { once: true });
-          input.addEventListener('change', () => {
+          input.addEventListener('change', async () => {
             const file = input.files[0];
             input.remove();
             if (!file) return;
@@ -285,20 +483,19 @@ export async function render(ctx, id) {
             if (file.size > MAX_EDITOR_IMAGE_BYTES) {
               toast('Ukuran gambar maksimal 25 MB.', 'err'); return;
             }
-            const reader = new FileReader();
-            reader.onload = () => {
-              if (typeof reader.result !== 'string') { toast('Gambar tidak dapat dibaca.', 'err'); return; }
+            try {
+              const uploaded = await api.upload(`/api/activities/${id}/editor-images`, file);
               const image = document.createElement('img');
-              image.src = reader.result;
+              image.src = uploaded.url;
               image.alt = file.name;
               image.style.width = '60%';
               image.style.display = 'block';
               insertAtSelection(image);
               updatePagePreview();
               selectObject(image);
-            };
-            reader.onerror = () => toast('Gagal membaca file gambar.', 'err');
-            reader.readAsDataURL(file);
+            } catch (e) {
+              toast(e.message, 'err');
+            }
           }, { once: true });
           document.body.append(input); input.click();
         },
@@ -454,9 +651,13 @@ export async function render(ctx, id) {
       if (event.target instanceof HTMLImageElement) updatePagePreview();
     }, true);
     const page = h('div', { class: 'editor-page' }, editable, resizeHandle);
-    const workspace = h('div', { class: 'editor-workspace' }, toolbar, layoutToolbar, objectTools, page,
+    const workspace = h('div', { class: 'editor-workspace' },
+      replacesPdf && h('div', { class: 'alert warn' },
+        icon('alert'),
+        h('div', { text: `Dokumen saat ini berupa file PDF unggahan (${item.document.file_name}). Menyimpan dari Teks Editor akan menggantikan file PDF tersebut.` })),
+      toolbar, layoutToolbar, objectTools, page,
       h('div', { class: 'small muted editor-hint',
-        text: 'Gambar PNG/JPEG maksimal 25 MB. Tabel maksimal 20 baris dan 10 kolom. Dokumen otomatis dibuat menjadi PDF.' }));
+        text: 'Gambar PNG/JPEG maksimal 25 MB (disimpan di Cloudflare R2). Tabel maksimal 20 baris dan 10 kolom. Dokumen otomatis dibuat menjadi PDF.' }));
     let modal;
     const saveButton = h('button', { class: 'btn', type: 'button', onclick: async () => {
       captureSelection();
@@ -486,6 +687,216 @@ export async function render(ctx, id) {
     editable.focus();
   }
 
+  async function openReuseModal(item) {
+    const isReplace = Boolean(item.document);
+    const replacesEditor = item.document?.source === 'editor';
+    let docs = [];
+    let loading = true;
+    let picking = false;
+    let query = '';
+    let categoryId = '';
+    let subcategoryId = '';
+    let onlySame = false;
+
+    const searchInput = h('input', {
+      type: 'text',
+      placeholder: 'Cari nama kegiatan, kode KGT, nama dokumen, atau nama file...',
+      'aria-label': 'Cari dokumen arsip',
+      oninput: () => { query = searchInput.value.trim().toLowerCase(); drawArchiveList(); },
+    });
+    const catSelect = h('select', {
+      'aria-label': 'Filter kategori',
+      onchange: () => {
+        categoryId = catSelect.value;
+        subcategoryId = '';
+        refreshSubcategoryOptions();
+        drawArchiveList();
+      },
+    }, h('option', { value: '', text: 'Semua kategori' }));
+    const subSelect = h('select', {
+      'aria-label': 'Filter subkategori',
+      onchange: () => { subcategoryId = subSelect.value; drawArchiveList(); },
+    }, h('option', { value: '', text: 'Semua subkategori' }));
+    const sameCheck = h('input', {
+      type: 'checkbox',
+      onchange: () => { onlySame = sameCheck.checked; drawArchiveList(); },
+    });
+    const sameWrap = h('label', { class: 'check reuse-same-check' }, sameCheck, `Hanya dokumen sejenis (${item.name})`);
+    const countBadge = h('span', { class: 'badge b-gray' });
+    const listWrap = h('div', { class: 'reuse-list' }, h('div', { class: 'loading' }, h('span', { class: 'spinner' })));
+    const errBox = h('div', { class: 'alert err hidden', role: 'alert' }, icon('alert'), h('div'));
+    const errText = errBox.lastElementChild;
+
+    function setError(message) {
+      if (!message) { errBox.classList.add('hidden'); errText.textContent = ''; return; }
+      errText.textContent = message;
+      errBox.classList.remove('hidden');
+    }
+
+    function refreshSubcategoryOptions() {
+      const subs = new Map();
+      for (const doc of docs) {
+        if (categoryId && String(doc.category_id) !== categoryId) continue;
+        subs.set(String(doc.subcategory_id), doc.subcategory_name);
+      }
+      subSelect.replaceChildren(
+        h('option', { value: '', text: 'Semua subkategori' }),
+        ...[...subs.entries()]
+          .sort((a, b) => a[1].localeCompare(b[1], 'id'))
+          .map(([val, label]) => h('option', { value: val, text: label, selected: val === subcategoryId })),
+      );
+    }
+
+    function filteredDocs() {
+      return docs.filter((doc) => {
+        if (onlySame && !doc.same_document) return false;
+        if (categoryId && String(doc.category_id) !== categoryId) return false;
+        if (subcategoryId && String(doc.subcategory_id) !== subcategoryId) return false;
+        if (query) {
+          const hay = [
+            doc.activity_name, doc.activity_code, doc.category_name,
+            doc.subcategory_name, doc.item_name, doc.file_name,
+          ].join(' ').toLowerCase();
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      });
+    }
+
+    async function choose(doc, btn) {
+      if (picking) return;
+      picking = true;
+      setError('');
+      modal.setBusy(true);
+      busy.add(item.id);
+      btn.disabled = true;
+      btn.replaceChildren(h('span', { class: 'spinner sm', 'aria-hidden': 'true' }), ' Menyimpan...');
+      redraw();
+      try {
+        const res = await api.post(`/api/activities/${id}/items/${item.id}/reuse`, {
+          source_document_id: doc.id,
+        });
+        d = res;
+        toast(`"${item.name}" diambil dari arsip ${doc.activity_name} (${doc.activity_code}).`);
+        afterChange(res);
+        modal.close();
+      } catch (err) {
+        picking = false;
+        modal.setBusy(false);
+        btn.disabled = false;
+        btn.replaceChildren(icon('check'), 'Pilih');
+        setError(err.message || 'Gagal mengambil dokumen dari arsip.');
+      } finally {
+        busy.delete(item.id);
+        redraw();
+      }
+    }
+
+    function drawArchiveList() {
+      clear(listWrap);
+      if (loading) {
+        listWrap.append(h('div', { class: 'loading' }, h('span', { class: 'spinner' })));
+        return;
+      }
+      const list = filteredDocs();
+      countBadge.textContent = `${list.length} dari ${docs.length} dokumen`;
+      if (!docs.length) {
+        listWrap.append(empty('Belum ada arsip dokumen', 'Unggah dokumen pada kegiatan lain terlebih dahulu agar dapat diambil ulang.', 'archive'));
+        return;
+      }
+      if (!list.length) {
+        listWrap.append(empty('Tidak ada dokumen yang cocok', 'Coba ubah kata kunci pencarian, kategori, atau matikan filter dokumen sejenis.', 'search'));
+        return;
+      }
+      for (const doc of list) {
+        const pickBtn = h('button', {
+          class: 'btn sm',
+          type: 'button',
+          disabled: picking,
+          onclick: () => choose(doc, pickBtn),
+        }, icon('check'), 'Pilih');
+        listWrap.append(h('article', { class: 'reuse-item' + (doc.same_document ? ' is-match' : '') },
+          h('div', { class: 'reuse-item-main' },
+            h('div', { class: 'reuse-item-head' },
+              h('b', { text: doc.item_name }),
+              doc.same_document && h('span', { class: 'badge b-blue', text: 'Sejenis' }),
+              h('span', { class: 'badge b-gray', text: doc.source === 'editor' ? 'Teks Editor (PDF)' : 'PDF' })),
+            h('div', { class: 'reuse-item-act' },
+              h('b', { text: doc.activity_name }), ' ',
+              h('span', { class: 'muted small', text: `(${doc.activity_code}) · ${fmtDateRange(doc.activity_date, doc.activity_end_date)}` })),
+            h('div', { class: 'small muted', text: `${doc.category_name} › ${doc.subcategory_name}` }),
+            h('div', { class: 'small muted', text: `${doc.file_name} · ${fmtSize(doc.size_bytes)} · ${doc.page_count} hlm` }),
+            doc.reused_from && h('div', { class: 'small doc-reused-tag', text: `Salinan dari: ${doc.reused_from.activity_name} (${doc.reused_from.activity_code})` })),
+          h('div', { class: 'reuse-item-actions' },
+            h('a', {
+              class: 'btn ghost sm',
+              href: `/api/documents/${doc.id}/file`,
+              target: '_blank',
+              rel: 'noopener',
+              title: 'Lihat preview PDF',
+            }, icon('eye'), 'Lihat'),
+            pickBtn)));
+      }
+    }
+
+    const body = h('div', { class: 'reuse-modal-body' },
+      h('div', { class: 'upload-target' },
+        h('span', { class: 'upload-target-label', text: 'Dokumen Tujuan' }),
+        h('div', { class: 'upload-target-name', text: item.name }),
+        isReplace && h('div', { class: 'upload-target-prev', text: `File saat ini: ${item.document.file_name}` })),
+      isReplace && h('div', { class: 'alert warn' },
+        icon('alert'),
+        h('div', {
+          text: replacesEditor
+            ? 'Dokumen saat ini dibuat melalui Teks Editor. Mengambil dari arsip akan menggantikan isi Teks Editor dan gambar di dalamnya.'
+            : `File saat ini (${item.document.file_name}) akan digantikan dengan dokumen arsip yang Anda pilih.`,
+        })),
+      h('div', { class: 'alert info' },
+        icon('archive'),
+        h('div', { text: 'Dokumen yang dipilih memakai berkas PDF yang sudah tersimpan di R2 tanpa duplikasi penyimpanan, dan akan menampilkan keterangan asal kegiatannya.' })),
+      h('div', { class: 'reuse-filters' },
+        h('div', { class: 'search reuse-search' }, icon('search'), searchInput),
+        catSelect,
+        subSelect),
+      h('div', { class: 'reuse-meta-bar' }, sameWrap, countBadge),
+      errBox,
+      listWrap);
+
+    const cancelBtn = h('button', { class: 'btn ghost', type: 'button', onclick: () => modal.close() }, 'Tutup');
+    const modal = openModal({
+      title: `Ambil dari Arsip · ${item.name}`,
+      content: body,
+      wide: true,
+      actions: [cancelBtn],
+      canClose: () => !picking,
+    });
+
+    try {
+      const res = await api.get(`/api/activities/${id}/reusable-documents?item_id=${item.id}`);
+      docs = res.documents || [];
+      const cats = new Map();
+      for (const doc of docs) cats.set(String(doc.category_id), doc.category_name);
+      catSelect.replaceChildren(
+        h('option', { value: '', text: 'Semua kategori' }),
+        ...[...cats.entries()]
+          .sort((a, b) => a[1].localeCompare(b[1], 'id'))
+          .map(([val, label]) => h('option', { value: val, text: label })),
+      );
+      refreshSubcategoryOptions();
+      const hasMatch = docs.some((doc) => doc.same_document);
+      onlySame = hasMatch;
+      sameCheck.checked = hasMatch;
+      sameWrap.classList.toggle('hidden', !hasMatch);
+      loading = false;
+      drawArchiveList();
+      setTimeout(() => searchInput.focus(), 20);
+    } catch (err) {
+      loading = false;
+      setError(err.message || 'Gagal memuat daftar dokumen arsip.');
+      drawArchiveList();
+    }
+  }
+
   async function doDelete(item) {
     const ok = await confirmDialog({
       title: 'Hapus Dokumen',
@@ -507,25 +918,50 @@ export async function render(ctx, id) {
       : h('span', { class: 'badge b-red', text: 'Belum Diunggah' });
     const long = it.description && it.description.length > 140;
     const open = expanded.has(it.id);
+    const isBoth = it.format === 'both';
+    const isEditorDoc = doc?.source === 'editor';
+    const allowPdf = it.format === 'pdf' || isBoth;
+    const allowEditor = it.format === 'editor' || isBoth;
+    const sourceLabel = doc && isBoth && !doc.reused_from ? (isEditorDoc ? ' · Teks Editor' : ' · File PDF') : '';
+    const reused = doc?.reused_from;
+    const reusedSuffix = reused?.item_name && reused.item_name.toLowerCase() !== it.name.toLowerCase()
+      ? ` · ${reused.item_name}` : '';
+    const reusedEl = reused && h('div', { class: 'm doc-reused-tag' },
+      'Salinan dari: ',
+      reused.activity_id
+        ? h('a', { href: `#/kegiatan/${reused.activity_id}`, text: `${reused.activity_name} (${reused.activity_code})` })
+        : h('span', { text: `${reused.activity_name} (${reused.activity_code})` }),
+      reusedSuffix);
     return h('tr', null,
       h('td', { class: 'c', text: it.number, style: 'width:56px' }),
       h('td', null,
         h('div', { class: 'doc-name' }, it.name, ' ', kind,
-          h('span', { class: 'badge b-gray', text: it.format === 'editor' ? 'Teks Editor' : 'PDF' })),
+          h('span', { class: 'badge b-gray', text: FORMAT[it.format] || FORMAT.pdf })),
         it.description && h('div', { class: 'doc-desc' + (long && !open ? ' clamp' : ''), text: it.description }),
         long && h('button', { class: 'link-btn', type: 'button', onclick: () => { open ? expanded.delete(it.id) : expanded.add(it.id); redraw(); }, text: open ? 'Sembunyikan' : 'Selengkapnya' })),
       h('td', { class: 'nowrap' }, status),
       h('td', { class: 'file-cell' }, doc
-        ? [h('b', { title: doc.file_name, text: doc.file_name }), h('div', { class: 'm', text: `${fmtSize(doc.size_bytes)} · ${doc.page_count} hlm` }),
-          h('div', { class: 'm', text: `${fmtDateTime(doc.updated_at)} · ${doc.uploader}` })]
+        ? [h('b', { title: doc.file_name, text: doc.file_name }), h('div', { class: 'm', text: `${fmtSize(doc.size_bytes)} · ${doc.page_count} hlm${sourceLabel}` }),
+          reusedEl,
+          h('div', { class: 'm', text: doc.uploader ? `${fmtDateTime(doc.updated_at)} · ${doc.uploader}` : fmtDateTime(doc.updated_at) })]
         : h('span', { class: 'muted', text: '—' })),
       h('td', null, h('div', { class: 'actions-cell' },
         isBusy ? h('span', { class: 'spinner' }) : [
-          it.format === 'editor' && d.permissions.can_upload && h('button', { class: 'btn sm', onclick: () => openEditor(it) },
-            icon('edit'), doc ? 'Edit Isi' : 'Isi Editor'),
-          d.permissions.can_upload && !doc && it.format === 'pdf' && h('button', { class: 'btn sm', onclick: () => pick(it) }, icon('upload'), 'Unggah'),
+          !doc && allowPdf && d.permissions.can_upload && h('button', { class: 'btn sm', onclick: () => openUploadModal(it) },
+            icon('upload'), isBoth ? 'Unggah PDF' : 'Unggah'),
+          !doc && allowEditor && d.permissions.can_upload && h('button', { class: isBoth ? 'btn secondary sm' : 'btn sm', onclick: () => openEditor(it) },
+            icon('edit'), 'Isi Editor'),
+          !doc && d.permissions.can_upload && h('button', { class: 'btn secondary sm', onclick: () => openReuseModal(it), title: 'Ambil file PDF dari kegiatan lain' },
+            icon('archive'), 'Ambil Arsip'),
+          doc && allowEditor && d.permissions.can_upload && isEditorDoc && h('button', { class: 'btn sm', onclick: () => openEditor(it) },
+            icon('edit'), 'Edit Isi'),
           doc && h('a', { class: 'btn ghost sm', href: `/api/documents/${doc.id}/file`, target: '_blank', rel: 'noopener', title: 'Lihat PDF' }, icon('eye'), 'Lihat'),
-          doc && d.permissions.can_upload && it.format === 'pdf' && h('button', { class: 'btn secondary sm', onclick: () => pick(it) }, icon('refresh'), 'Ganti File'),
+          doc && allowPdf && d.permissions.can_upload && h('button', { class: 'btn secondary sm', onclick: () => openUploadModal(it) },
+            icon('refresh'), isEditorDoc ? 'Ganti PDF' : 'Ganti File'),
+          doc && allowEditor && d.permissions.can_upload && !isEditorDoc && h('button', { class: 'btn secondary sm', onclick: () => openEditor(it) },
+            icon('edit'), 'Ganti Editor'),
+          doc && d.permissions.can_upload && h('button', { class: 'btn secondary sm', onclick: () => openReuseModal(it), title: 'Ganti dari arsip kegiatan lain' },
+            icon('archive'), 'Ambil Arsip'),
           doc && d.permissions.can_delete_document && h('button', { class: 'btn danger-o sm', onclick: () => doDelete(it) }, icon('trash'), 'Hapus'),
         ])));
   }
@@ -534,8 +970,8 @@ export async function render(ctx, id) {
     clear(listBox);
     const card = h('section', { class: 'card' });
     card.append(h('div', { class: 'card-h' }, h('h2', { text: 'Kelengkapan Tagihan Pembayaran' }),
-      h('span', { class: 'small muted', text: d.checklist.some((item) => item.format === 'editor')
-        ? `Format PDF dan Editor Teks · Editor otomatis dibuat menjadi PDF · PDF maks. ${state.maxMb} MB`
+      h('span', { class: 'small muted', text: d.checklist.some((item) => item.format === 'editor' || item.format === 'both')
+        ? `Format PDF dan Teks Editor · Editor otomatis dibuat menjadi PDF · PDF maks. ${state.maxMb} MB`
         : `Format PDF · maks. ${state.maxMb} MB per file · urutan = urutan PDF gabungan` })));
     const tabs = d.permissions.can_view_history ? ['dokumen', 'riwayat'] : ['dokumen'];
     card.append(h('div', { class: 'tabs' },
@@ -551,15 +987,35 @@ export async function render(ctx, id) {
     listBox.append(card);
   }
 
-  const actionText = { upload: 'mengunggah', replace: 'mengganti', delete: 'menghapus', merge: 'membuat PDF gabungan' };
+  const actionText = {
+    create: 'membuat kegiatan',
+    update: 'mengubah kegiatan',
+    upload: 'mengunggah',
+    replace: 'mengganti',
+    reuse: 'mengambil dari arsip',
+    delete: 'menghapus',
+    merge: 'membuat PDF gabungan',
+  };
+  const actionBadge = {
+    create: ['b-green', 'Buat'],
+    update: ['b-orange', 'Edit'],
+    upload: ['b-blue', 'Upload'],
+    replace: ['b-orange', 'Ganti'],
+    reuse: ['b-blue', 'Arsip'],
+    delete: ['b-red', 'Hapus'],
+    merge: ['b-green', 'Gabung'],
+  };
   function histList() {
-    if (!history.length) return empty('Belum ada riwayat', 'Unggahan, penggantian, dan penghapusan dokumen tercatat di sini.', 'clock');
-    return h('ul', { class: 'timeline' }, history.map((x) => h('li', null,
-      h('span', { class: `badge ${x.action === 'delete' ? 'b-red' : x.action === 'replace' ? 'b-orange' : x.action === 'merge' ? 'b-green' : 'b-blue'}`, text: { upload: 'Upload', replace: 'Ganti', delete: 'Hapus', merge: 'Gabung' }[x.action] || x.action }),
-      h('div', { style: 'flex:1;min-width:0' },
-        h('div', null, h('b', { text: x.username || 'Sistem' }), ` ${actionText[x.action] || x.action}: `, h('b', { text: x.item_name })),
-        x.file_name && h('div', { class: 'small muted', text: `${x.file_name}${x.size_bytes ? ' · ' + fmtSize(x.size_bytes) : ''}` })),
-      h('span', { class: 'small muted nowrap', text: fmtDateTime(x.created_at) }))));
+    if (!history.length) return empty('Belum ada riwayat', 'Pembuatan, perubahan, unggahan, dan penghapusan dokumen tercatat di sini.', 'clock');
+    return h('ul', { class: 'timeline' }, history.map((x) => {
+      const [badgeClass, badgeLabel] = actionBadge[x.action] || ['b-blue', x.action];
+      return h('li', null,
+        h('span', { class: `badge ${badgeClass}`, text: badgeLabel }),
+        h('div', { style: 'flex:1;min-width:0' },
+          h('div', null, h('b', { text: x.username || 'Sistem' }), ` ${actionText[x.action] || x.action}: `, h('b', { text: x.item_name })),
+          x.file_name && h('div', { class: 'small muted', text: `${x.file_name}${x.size_bytes ? ' · ' + fmtSize(x.size_bytes) : ''}` })),
+        h('span', { class: 'small muted nowrap', text: fmtDateTime(x.created_at) }));
+    }));
   }
   async function loadHistory() {
     if (history) return;

@@ -9,6 +9,7 @@ from werkzeug.exceptions import HTTPException
 from . import api, auth, db
 from .config import Config
 from .errors import ApiError
+from .storage import init_storage
 
 
 def _secret_key(app):
@@ -31,10 +32,13 @@ def create_app(overrides=None):
     app.config.from_object(Config)
     if overrides:
         app.config.update(overrides)
+        if "DATABASE" in overrides and "DATABASE_URL" not in overrides:
+            app.config["DATABASE_URL"] = None
     app.config["SECRET_KEY"] = _secret_key(app)
     app.config["MAX_CONTENT_LENGTH"] = (app.config["HARD_MAX_UPLOAD_MB"] + 2) * 1024 * 1024
     app.config["JSON_SORT_KEYS"] = False
 
+    init_storage(app)
     db.init_db(app)
     app.teardown_appcontext(db.close_db)
     app.register_blueprint(api.bp)

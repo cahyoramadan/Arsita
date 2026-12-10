@@ -16,7 +16,9 @@ const routes = [
   [/^#\/kegiatan\/(\d+)$/, () => import('./pages/detail.js'), false],
   [/^#\/admin\/kategori$/, () => import('./pages/admin_categories.js'), true],
   [/^#\/admin\/checklist\/(\d+)$/, () => import('./pages/admin_checklist.js'), true],
+  [/^#\/admin\/dokumen$/, () => import('./pages/admin_documents.js'), true],
   [/^#\/admin\/pic$/, () => import('./pages/admin_users.js'), true],
+  [/^#\/admin\/log$/, () => import('./pages/admin_logs.js'), true],
 ];
 
 async function route() {
@@ -24,6 +26,7 @@ async function route() {
   const hash = location.hash || '#/home';
   const token = ++renderToken;
   const content = shell.content;
+  shell.setStay(false);
   clear(content).append(loading());
   for (const [re, loader, adminOnly] of routes) {
     const m = hash.match(re);

@@ -1,21 +1,22 @@
 """Endpoint REST ARSITA (/api/*)."""
+import io
 import json
 import re
-import uuid
 
-from flask import Blueprint, g, jsonify, request, send_file, session
+from flask import Blueprint, current_app, g, jsonify, request, send_file, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import auth, services
+from . import auth, folders, services
 from .auth import (activity_creator_required, admin_required, can_access_activity, can_delete_document,
-                   can_upload, csrf_token, login_required)
-from .db import get_db, now_iso
+                   can_upload, can_view_history, csrf_token, login_required)
+from .db import get_db, insert_id, now_iso
 from .errors import ApiError
+from .storage import StorageError, StorageObjectNotFound, get_storage, storage_info
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 
 KINDS = ("wajib", "opsional")
-DOCUMENT_FORMATS = ("pdf", "editor")
+DOCUMENT_FORMATS = ("pdf", "editor", "both")
 MAX_EDITOR_HTML_CHARS = 36 * 1024 * 1024
 MAX_EDITOR_REQUEST_BYTES = 36 * 1024 * 1024
 STATUS_FILTERS = ("lengkap", "proses", "belum")
@@ -64,11 +65,13 @@ def row_or_404(db, sql, args, msg):
 
 
 def activity_for(db, aid):
-    """Fetch an activity and enforce its role-specific assignment scope."""
+    """Fetch an activity and enforce its role-specific access scope."""
     act = row_or_404(
-        db, "SELECT a.*, s.name AS sub_name, s.category_id, c.name AS cat_name, c.code AS cat_code "
+        db, "SELECT a.*, s.name AS sub_name, s.category_id, c.name AS cat_name, c.code AS cat_code, "
+            "COALESCE(cr.full_name, cr.username) AS created_by_name "
             "FROM activities a JOIN subcategories s ON s.id=a.subcategory_id "
-            "JOIN categories c ON c.id=s.category_id WHERE a.id=?", (aid,), "Kegiatan tidak ditemukan.")
+            "JOIN categories c ON c.id=s.category_id LEFT JOIN users cr ON cr.id=a.created_by "
+            "WHERE a.id=?", (aid,), "Kegiatan tidak ditemukan.")
     if not can_access_activity(db, g.user, aid):
         raise ApiError("Anda tidak memiliki akses ke kegiatan ini.", 403)
     return act
@@ -80,19 +83,22 @@ def pics_of(db, ids):
         return out
     ph = ",".join("?" * len(ids))
     for r in db.execute(
-            f"SELECT ap.activity_id, u.id, u.full_name FROM activity_pics ap JOIN users u ON u.id=ap.user_id "
-            f"WHERE ap.activity_id IN ({ph}) ORDER BY u.full_name", list(ids)):
+            f"SELECT a.id AS activity_id, p.id, p.full_name FROM activities a "
+            f"JOIN pic_contacts p ON p.id=a.pic_contact_id "
+            f"WHERE a.id IN ({ph}) ORDER BY p.full_name", list(ids)):
         out[r["activity_id"]].append({"id": r["id"], "name": r["full_name"]})
     return out
 
 
-def activity_summary(a, pics, prog, merged_ok):
+def activity_summary(a, pics, prog, merged_ok, include_actor=False):
     return {
         "id": a["id"], "code": a["code"], "name": a["name"], "activity_date": a["activity_date"],
         "activity_end_date": a["activity_end_date"],
         "location": a["location"], "notes": a["notes"], "subcategory_id": a["subcategory_id"],
         "subcategory_name": a["sub_name"], "category_id": a["category_id"], "category_name": a["cat_name"],
         "category_code": a["cat_code"], "created_at": a["created_at"], "pics": pics, "progress": prog,
+        "pic_contact_id": a["pic_contact_id"],
+        "created_by_name": a["created_by_name"] if include_actor else None,
         "merged_available": merged_ok,
     }
 
@@ -103,13 +109,11 @@ def like(q):
 
 def query_activities(db, user, subcategory_id=None, q=None, date_from=None, date_to=None, pic_id=None,
                      status=None, order="a.activity_date DESC, a.id DESC", limit=1000, only_status=None):
-    sql = ("SELECT a.*, s.name AS sub_name, s.category_id, c.name AS cat_name, c.code AS cat_code "
+    sql = ("SELECT a.*, s.name AS sub_name, s.category_id, c.name AS cat_name, c.code AS cat_code, "
+           "COALESCE(cr.full_name, cr.username) AS created_by_name "
            "FROM activities a JOIN subcategories s ON s.id=a.subcategory_id "
-           "JOIN categories c ON c.id=s.category_id WHERE 1=1")
+           "JOIN categories c ON c.id=s.category_id LEFT JOIN users cr ON cr.id=a.created_by WHERE 1=1")
     args = []
-    if user["role"] == "pic":
-        sql += " AND EXISTS (SELECT 1 FROM activity_pics x WHERE x.activity_id=a.id AND x.user_id=?)"
-        args.append(user["id"])
     if subcategory_id:
         sql += " AND a.subcategory_id=?"
         args.append(subcategory_id)
@@ -123,7 +127,7 @@ def query_activities(db, user, subcategory_id=None, q=None, date_from=None, date
         sql += " AND a.activity_date<=?"
         args.append(services.parse_date(date_to, "date_to"))
     if pic_id:
-        sql += " AND EXISTS (SELECT 1 FROM activity_pics y WHERE y.activity_id=a.id AND y.user_id=?)"
+        sql += " AND a.pic_contact_id=?"
         args.append(pic_id)
     sql += f" ORDER BY {order}"
     rows = db.execute(sql, args).fetchall()
@@ -132,6 +136,7 @@ def query_activities(db, user, subcategory_id=None, q=None, date_from=None, date
     pics = pics_of(db, ids)
     merged_ok = {r["activity_id"] for r in db.execute(
         "SELECT activity_id FROM merged_results WHERE is_valid=1 AND stored_name IS NOT NULL")}
+    include_actor = can_view_history(user)
     out = []
     for r in rows:
         p = prog[r["id"]]
@@ -139,7 +144,7 @@ def query_activities(db, user, subcategory_id=None, q=None, date_from=None, date
             continue
         if only_status and p["status"] not in only_status:
             continue
-        out.append(activity_summary(r, pics[r["id"]], p, r["id"] in merged_ok))
+        out.append(activity_summary(r, pics[r["id"]], p, r["id"] in merged_ok, include_actor=include_actor))
         if limit is not None and len(out) >= limit:
             break
     return out
@@ -147,16 +152,17 @@ def query_activities(db, user, subcategory_id=None, q=None, date_from=None, date
 
 def build_detail(db, act):
     aid = act["id"]
-    items = services.checklist_for_activity(db, aid, act["subcategory_id"])
+    show_history = can_view_history(g.user)
+    items = services.checklist_for_activity(db, aid, act["subcategory_id"], include_actor=show_history)
     prog = services.compute_progress(db, [aid])[aid]
     mi = services.merged_info(db, aid)
-    d = activity_summary(act, pics_of(db, [aid])[aid], prog, mi["available"])
+    d = activity_summary(act, pics_of(db, [aid])[aid], prog, mi["available"], include_actor=show_history)
     d.update({
         "checklist": items, "merged": mi,
         "permissions": {
             "can_upload": can_upload(g.user),
             "can_delete_document": can_delete_document(g.user),
-            "can_view_history": g.user["role"] != "operator",
+            "can_view_history": show_history,
             "can_manage": g.user["role"] == "admin",
         },
     })
@@ -166,7 +172,7 @@ def build_detail(db, act):
 # ------------------------------------------------------------------ auth
 @bp.get("/health")
 def health():
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "storage": storage_info()})
 
 
 @bp.get("/me")
@@ -175,6 +181,52 @@ def me():
     u = auth.load_user()
     mb, _ = services.get_max_upload_bytes(db)
     return jsonify({"user": u, "csrf": csrf_token(), "max_upload_mb": mb})
+
+
+@bp.put("/me/profile")
+@login_required
+def update_my_profile():
+    if g.user["role"] != "operator":
+        raise ApiError("Edit profil hanya tersedia untuk akun Operator.", 403)
+    data = body()
+    full_name = text(data, "full_name", "Nama lengkap", 100)
+    new_password = data.get("new_password") or ""
+    current_password = data.get("current_password") or ""
+    confirm_password = data.get("confirm_password")
+    if not isinstance(new_password, str):
+        raise ApiError("Password baru tidak valid.", 400, "new_password")
+    if not isinstance(current_password, str):
+        raise ApiError("Password saat ini tidak valid.", 400, "current_password")
+
+    db = get_db()
+    row = row_or_404(
+        db,
+        "SELECT u.*, r.name AS role_name, r.label AS role_label FROM users u JOIN roles r ON r.id=u.role_id "
+        "WHERE u.id=? AND u.is_active=1",
+        (g.user["id"],), "Pengguna tidak ditemukan.")
+    pw_hash = row["password_hash"]
+    if new_password:
+        if not current_password:
+            raise ApiError("Masukkan password saat ini untuk mengganti password.", 400, "current_password")
+        if not check_password_hash(row["password_hash"], current_password):
+            raise ApiError("Password saat ini tidak sesuai.", 400, "current_password")
+        if len(new_password) < 8:
+            raise ApiError("Password baru minimal 8 karakter.", 400, "new_password")
+        if confirm_password is not None and confirm_password != new_password:
+            raise ApiError("Konfirmasi password baru tidak cocok.", 400, "confirm_password")
+        pw_hash = generate_password_hash(new_password)
+    elif current_password:
+        raise ApiError("Masukkan password baru minimal 8 karakter.", 400, "new_password")
+
+    db.execute(
+        "UPDATE users SET full_name=?, password_hash=?, updated_at=? WHERE id=?",
+        (full_name, pw_hash, now_iso(), row["id"]))
+    db.commit()
+    updated = db.execute(
+        "SELECT u.*, r.name AS role_name, r.label AS role_label FROM users u JOIN roles r ON r.id=u.role_id "
+        "WHERE u.id=?", (row["id"],)).fetchone()
+    g.user = auth.user_dict(updated)
+    return jsonify({"user": g.user})
 
 
 @bp.post("/login")
@@ -216,14 +268,10 @@ def nav():
     db = get_db()
     cats = []
     subs = {}
-    scope, args = "", []
-    if g.user["role"] == "pic":
-        scope = " AND EXISTS (SELECT 1 FROM activity_pics x WHERE x.activity_id=a.id AND x.user_id=?)"
-        args = [g.user["id"]]
-    sql = ("SELECT s.*, (SELECT COUNT(*) FROM activities a WHERE a.subcategory_id=s.id" + scope + ") AS activity_count,"
+    sql = ("SELECT s.*, (SELECT COUNT(*) FROM activities a WHERE a.subcategory_id=s.id) AS activity_count,"
            " (SELECT COUNT(*) FROM checklist_items i WHERE i.subcategory_id=s.id) AS item_count "
            "FROM subcategories s ORDER BY s.position, s.id")
-    for s in db.execute(sql, args):
+    for s in db.execute(sql):
         subs.setdefault(s["category_id"], []).append(
             {"id": s["id"], "name": s["name"], "is_default": bool(s["is_default"]), "position": s["position"],
              "activity_count": s["activity_count"], "item_count": s["item_count"]})
@@ -248,20 +296,47 @@ def dashboard():
         "not_started": sum(1 for a in allacts if a["progress"]["status"] == "belum"),
     }
     incomplete = sorted((a for a in allacts if a["progress"]["status"] != "lengkap"),
-                        key=lambda a: (a["activity_date"], a["id"]), reverse=True)[:8]
-    complete = [a for a in allacts if a["progress"]["status"] == "lengkap"][:8]
-    sql = ("SELECT h.*, a.name AS activity_name FROM upload_history h JOIN activities a ON a.id=h.activity_id "
-           "WHERE h.action IN ('upload','replace','delete')")
-    args = []
-    if g.user["role"] == "pic":
-        sql += " AND EXISTS (SELECT 1 FROM activity_pics x WHERE x.activity_id=a.id AND x.user_id=?)"
-        args.append(g.user["id"])
-    sql += " ORDER BY h.id DESC LIMIT 10"
-    recent = [{"id": h["id"], "action": h["action"], "item_name": h["item_name"], "file_name": h["file_name"],
-               "activity_id": h["activity_id"], "activity_name": h["activity_name"], "username": h["username"],
-               "created_at": h["created_at"]} for h in db.execute(sql, args)]
+                        key=lambda a: (a["activity_date"], a["id"]), reverse=True)[:30]
+    complete = [a for a in allacts if a["progress"]["status"] == "lengkap"][:30]
+    recent = []
+    if can_view_history(g.user):
+        sql = ("SELECT h.*, a.name AS activity_name FROM upload_history h JOIN activities a ON a.id=h.activity_id "
+               "WHERE h.action IN ('create','update','upload','replace','reuse','delete') "
+               "ORDER BY h.id DESC LIMIT 10")
+        recent = [{"id": h["id"], "action": h["action"], "item_name": h["item_name"], "file_name": h["file_name"],
+                   "activity_id": h["activity_id"], "activity_name": h["activity_name"], "username": h["username"],
+                   "created_at": h["created_at"]} for h in db.execute(sql)]
     return jsonify({"stats": stats, "latest": allacts[:8], "incomplete": incomplete, "complete": complete,
                     "recent_uploads": recent})
+
+
+@bp.get("/logs")
+@admin_required
+def list_activity_logs():
+    db = get_db()
+    action = (request.args.get("action") or "").strip()
+    valid_actions = ("create", "update", "upload", "replace", "reuse", "delete", "merge")
+    if action and action not in valid_actions:
+        raise ApiError("Filter aksi log tidak valid.", 400)
+    limit = to_int(request.args.get("limit") or 500, "Batas")
+    limit = max(1, min(limit, 1000))
+    sql = (
+        "SELECT h.id, h.activity_id, h.item_name, h.action, h.file_name, h.size_bytes, "
+        "h.username, h.created_at, a.code AS activity_code, a.name AS activity_name, "
+        "s.name AS subcategory_name, c.name AS category_name "
+        "FROM upload_history h "
+        "JOIN activities a ON a.id=h.activity_id "
+        "JOIN subcategories s ON s.id=a.subcategory_id "
+        "JOIN categories c ON c.id=s.category_id WHERE 1=1"
+    )
+    args = []
+    if action:
+        sql += " AND h.action=?"
+        args.append(action)
+    sql += " ORDER BY h.id DESC LIMIT ?"
+    args.append(limit)
+    rows = [dict(r) for r in db.execute(sql, args).fetchall()]
+    return jsonify({"logs": rows})
 
 
 # ------------------------------------------------------------------ akun pengguna
@@ -270,19 +345,18 @@ def dashboard():
 def list_users():
     db = get_db()
     sql = ("SELECT u.id, u.username, u.full_name, u.is_active, u.created_at, r.name AS role, r.label AS role_label,"
-           " CASE WHEN r.name='pic' THEN (SELECT COUNT(*) FROM activity_pics p WHERE p.user_id=u.id)"
-           " ELSE 0 END AS activity_count "
+           " (SELECT COUNT(*) FROM activities a WHERE a.created_by=u.id) AS activity_count "
            "FROM users u JOIN roles r ON r.id=u.role_id WHERE 1=1")
     args = []
     role = request.args.get("role")
     if role:
-        if role not in ("admin", "pic", "operator"):
+        if role not in ("admin", "operator"):
             raise ApiError("Filter peran tidak valid.", 400)
         sql += " AND r.name=?"
         args.append(role)
     if request.args.get("active") == "1":
         sql += " AND u.is_active=1"
-    sql += " ORDER BY CASE r.name WHEN 'admin' THEN 0 WHEN 'pic' THEN 1 ELSE 2 END, u.full_name"
+    sql += " ORDER BY CASE r.name WHEN 'admin' THEN 0 ELSE 1 END, u.full_name"
     users = [dict(r) for r in db.execute(sql, args)]
     return jsonify({"users": users})
 
@@ -298,15 +372,15 @@ def create_user():
     password = data.get("password")
     if not isinstance(password, str) or len(password) < 8:
         raise ApiError("Password minimal 8 karakter.", 400, "password")
-    role = data.get("role", "pic")
-    if role not in ("pic", "operator"):
-        raise ApiError("Peran akun baru harus PIC atau Operator.", 400, "role")
+    role = data.get("role", "operator")
+    if role != "operator":
+        raise ApiError("Peran akun baru harus Operator.", 400, "role")
     db = get_db()
-    if db.execute("SELECT 1 FROM users WHERE username=?", (username,)).fetchone():
+    if db.execute("SELECT 1 FROM users WHERE lower(username)=lower(?)", (username,)).fetchone():
         raise ApiError("Username sudah digunakan.", 409, "username")
     rid = db.execute("SELECT id FROM roles WHERE name=?", (role,)).fetchone()["id"]
-    uid = db.execute("INSERT INTO users(username,password_hash,full_name,role_id) VALUES (?,?,?,?)",
-                     (username, generate_password_hash(password), full_name, rid)).lastrowid
+    uid = insert_id(db, "INSERT INTO users(username,password_hash,full_name,role_id) VALUES (?,?,?,?)",
+                    (username, generate_password_hash(password), full_name, rid))
     db.commit()
     return jsonify({"id": uid}), 201
 
@@ -348,7 +422,64 @@ def delete_user(uid):
         raise ApiError("Anda tidak dapat menghapus akun sendiri.", 400)
     if u["role_name"] == "admin":
         raise ApiError("Akun Admin tidak dapat dihapus dari sini.", 400)
+    db.execute(
+        "UPDATE uploaded_documents SET uploaded_by_name=? WHERE uploaded_by=? AND uploaded_by_name=''",
+        (u["full_name"] or u["username"], uid))
+    db.execute("UPDATE activities SET assigned_operator_id=NULL WHERE assigned_operator_id=?", (uid,))
     db.execute("DELETE FROM users WHERE id=?", (uid,))
+    db.commit()
+    return jsonify({"ok": True})
+
+
+# ------------------------------------------------------------------ kontak PIC (bukan akun login)
+@bp.get("/pic-contacts")
+@login_required
+def list_pic_contacts():
+    sql = "SELECT id, full_name, is_active FROM pic_contacts"
+    args = []
+    if request.args.get("active") == "1":
+        sql += " WHERE is_active=1"
+    sql += " ORDER BY lower(full_name), id"
+    return jsonify({"pic_contacts": [dict(row) for row in get_db().execute(sql, args)]})
+
+
+@bp.post("/pic-contacts")
+@admin_required
+def create_pic_contact():
+    db = get_db()
+    full_name = text(body(), "full_name", "Nama PIC", 100)
+    contact_id = insert_id(
+        db, "INSERT INTO pic_contacts(full_name,created_by) VALUES (?,?)", (full_name, g.user["id"]))
+    db.commit()
+    return jsonify({"id": contact_id}), 201
+
+
+@bp.put("/pic-contacts/<int:contact_id>")
+@admin_required
+def update_pic_contact(contact_id):
+    db = get_db()
+    contact = row_or_404(db, "SELECT * FROM pic_contacts WHERE id=?", (contact_id,), "PIC tidak ditemukan.")
+    data = body()
+    full_name = text(data, "full_name", "Nama PIC", 100) if "full_name" in data else contact["full_name"]
+    is_active = contact["is_active"]
+    if "is_active" in data:
+        if not isinstance(data["is_active"], bool):
+            raise ApiError("Status PIC tidak valid.", 400, "is_active")
+        is_active = 1 if data["is_active"] else 0
+    db.execute("UPDATE pic_contacts SET full_name=?, is_active=?, updated_at=? WHERE id=?",
+               (full_name, is_active, now_iso(), contact_id))
+    db.commit()
+    return jsonify({"ok": True})
+
+
+@bp.delete("/pic-contacts/<int:contact_id>")
+@admin_required
+def delete_pic_contact(contact_id):
+    db = get_db()
+    row_or_404(db, "SELECT id FROM pic_contacts WHERE id=?", (contact_id,), "PIC tidak ditemukan.")
+    if db.execute("SELECT 1 FROM activities WHERE pic_contact_id=? LIMIT 1", (contact_id,)).fetchone():
+        raise ApiError("PIC masih tercatat pada kegiatan. Nonaktifkan PIC atau ubah penugasan terlebih dahulu.", 409)
+    db.execute("DELETE FROM pic_contacts WHERE id=?", (contact_id,))
     db.commit()
     return jsonify({"ok": True})
 
@@ -377,19 +508,26 @@ def _move(db, table, scope_col, scope_val, rid, direction):
         db.execute(f"UPDATE {table} SET position=? WHERE id=?", (i + 1, ids[j]))
 
 
+def _category_code(data):
+    code = text(data, "code", "Kode akun belanja", 7, required=False)
+    if code and not re.fullmatch(r"\d{1,7}", code):
+        raise ApiError("Kode akun belanja harus berupa angka maksimal 7 digit.", 400, "code")
+    return code or None
+
+
 @bp.post("/categories")
 @admin_required
 def create_category():
     data = body()
     name = text(data, "name", "Nama kategori", 150)
-    code = text(data, "code", "Kode akun", 20, required=False)
+    code = _category_code(data)
     icon_key = text(data, "icon_key", "Ikon kategori", 30, required=False) or "folder"
     if icon_key not in CATEGORY_ICON_KEYS:
         raise ApiError("Ikon kategori tidak valid.", 400, "icon_key")
     db = get_db()
     pos = (db.execute("SELECT COALESCE(MAX(position),0) FROM categories").fetchone()[0]) + 1
-    cid = db.execute("INSERT INTO categories(code,name,icon_key,position) VALUES (?,?,?,?)",
-                     (code or None, name, icon_key, pos)).lastrowid
+    cid = insert_id(db, "INSERT INTO categories(code,name,icon_key,position) VALUES (?,?,?,?)",
+                    (code, name, icon_key, pos))
     # Setiap kategori minimal punya satu subkategori bawaan agar dapat dipakai langsung.
     db.execute("INSERT INTO subcategories(category_id,name,position,is_default) VALUES (?,?,1,1)", (cid, name))
     db.commit()
@@ -403,13 +541,13 @@ def update_category(cid):
     db = get_db()
     category = row_or_404(db, "SELECT icon_key FROM categories WHERE id=?", (cid,), "Kategori tidak ditemukan.")
     name = text(data, "name", "Nama kategori", 150)
-    code = text(data, "code", "Kode akun", 20, required=False)
+    code = _category_code(data)
     icon_key = text(data, "icon_key", "Ikon kategori", 30, required=False) if "icon_key" in data else category["icon_key"]
     if icon_key and icon_key not in CATEGORY_ICON_KEYS:
         raise ApiError("Ikon kategori tidak valid.", 400, "icon_key")
     ts = now_iso()
     db.execute("UPDATE categories SET name=?, code=?, icon_key=?, updated_at=? WHERE id=?",
-               (name, code or None, icon_key, ts, cid))
+               (name, code, icon_key, ts, cid))
     # subkategori bawaan mengikuti nama kategori
     db.execute("UPDATE subcategories SET name=?, updated_at=? WHERE category_id=? AND is_default=1", (name, ts, cid))
     db.commit()
@@ -460,8 +598,8 @@ def create_subcategory(cid):
             if not has_data:
                 db.execute("DELETE FROM subcategories WHERE id=?", (default["id"],))
     pos = db.execute("SELECT COALESCE(MAX(position),0) FROM subcategories WHERE category_id=?", (cid,)).fetchone()[0] + 1
-    sid = db.execute("INSERT INTO subcategories(category_id,name,position,is_default) VALUES (?,?,?,0)",
-                     (cid, name, pos)).lastrowid
+    sid = insert_id(db, "INSERT INTO subcategories(category_id,name,position,is_default) VALUES (?,?,?,0)",
+                    (cid, name, pos))
     db.commit()
     return jsonify({"id": sid}), 201
 
@@ -534,7 +672,102 @@ def _item_fields(data):
     document_format = data.get("format", "pdf")
     if document_format not in DOCUMENT_FORMATS:
         raise ApiError("Format dokumen tidak valid.", 400, "format")
-    return name, desc, kind, document_format
+    folder = data.get("storage_folder")
+    if folder is None or folder == "":
+        folder = folders.classify_storage_folder(name)
+    elif not isinstance(folder, str) or not folders.is_valid_folder(folder.strip()):
+        raise ApiError("Folder penyimpanan tidak valid.", 400, "storage_folder")
+    else:
+        folder = folder.strip()
+    return name, desc, kind, document_format, folder
+
+
+def _create_catalog_document(db, fields):
+    return insert_id(
+        db, "INSERT INTO document_catalog(name,description,kind,format,storage_folder) "
+            "VALUES (?,?,?,?,?)", fields)
+
+
+def _update_catalog_document(db, document_id, data, user):
+    document = row_or_404(
+        db, "SELECT * FROM document_catalog WHERE id=?", (document_id,), "Dokumen katalog tidak ditemukan.")
+    name, desc, kind, document_format, folder = _item_fields(data)
+    if document_format != document["format"]:
+        if document_format == "pdf" and db.execute(
+                "SELECT 1 FROM uploaded_documents d JOIN checklist_items i ON i.id=d.checklist_item_id "
+                "WHERE i.catalog_document_id=? AND TRIM(d.content_html) != '' LIMIT 1",
+                (document_id,)).fetchone():
+            raise ApiError(
+                "Hapus unggahan Teks Editor pada semua subkategori sebelum mengubah format menjadi PDF saja.",
+                409, "format")
+        if document_format == "editor" and db.execute(
+                "SELECT 1 FROM uploaded_documents d JOIN checklist_items i ON i.id=d.checklist_item_id "
+                "WHERE i.catalog_document_id=? AND TRIM(d.content_html) = '' AND d.source_activity_name = '' LIMIT 1",
+                (document_id,)).fetchone():
+            raise ApiError(
+                "Hapus unggahan file PDF pada semua subkategori sebelum mengubah format menjadi Teks Editor saja.",
+                409, "format")
+
+    updated_at = now_iso()
+    db.execute(
+        "UPDATE document_catalog SET name=?, description=?, kind=?, format=?, storage_folder=?, updated_at=? "
+        "WHERE id=?", (name, desc, kind, document_format, folder, updated_at, document_id))
+    db.execute(
+        "UPDATE checklist_items SET name=?, description=?, kind=?, format=?, storage_folder=?, updated_at=? "
+        "WHERE catalog_document_id=?",
+        (name, desc, kind, document_format, folder, updated_at, document_id))
+    subcategories = db.execute(
+        "SELECT DISTINCT subcategory_id FROM checklist_items WHERE catalog_document_id=?",
+        (document_id,)).fetchall()
+    db.commit()
+    for row in subcategories:
+        _resync_subcategory(db, row["subcategory_id"], user)
+    current_app.logger.info("document_catalog.updated user_id=%s document_id=%s", user["id"], document_id)
+
+
+@bp.get("/documents")
+@admin_required
+def list_document_catalog():
+    rows = get_db().execute(
+        "SELECT d.id, d.name, d.description, d.kind, d.format, d.storage_folder, "
+        "d.created_at, d.updated_at, COUNT(DISTINCT i.subcategory_id) AS subcategory_count "
+        "FROM document_catalog d LEFT JOIN checklist_items i ON i.catalog_document_id=d.id "
+        "GROUP BY d.id ORDER BY lower(d.name), d.id"
+    ).fetchall()
+    return jsonify({"documents": [dict(row) for row in rows]})
+
+
+@bp.post("/documents")
+@admin_required
+def create_document_catalog_item():
+    fields = _item_fields(body())
+    db = get_db()
+    document_id = _create_catalog_document(db, fields)
+    db.commit()
+    current_app.logger.info("document_catalog.created user_id=%s document_id=%s", g.user["id"], document_id)
+    return jsonify({"id": document_id}), 201
+
+
+@bp.put("/documents/<int:document_id>")
+@admin_required
+def update_document_catalog_item(document_id):
+    db = get_db()
+    _update_catalog_document(db, document_id, body(), g.user)
+    return jsonify({"ok": True})
+
+
+@bp.delete("/documents/<int:document_id>")
+@admin_required
+def delete_document_catalog_item(document_id):
+    db = get_db()
+    row_or_404(db, "SELECT id FROM document_catalog WHERE id=?", (document_id,), "Dokumen katalog tidak ditemukan.")
+    if db.execute(
+            "SELECT 1 FROM checklist_items WHERE catalog_document_id=? LIMIT 1", (document_id,)).fetchone():
+        raise ApiError("Lepas dokumen dari semua checklist subkategori sebelum menghapusnya.", 409)
+    db.execute("DELETE FROM document_catalog WHERE id=?", (document_id,))
+    db.commit()
+    current_app.logger.info("document_catalog.deleted user_id=%s document_id=%s", g.user["id"], document_id)
+    return jsonify({"ok": True})
 
 
 @bp.get("/subcategories/<int:sid>/checklist")
@@ -543,8 +776,8 @@ def get_checklist(sid):
     db = get_db()
     row_or_404(db, "SELECT 1 FROM subcategories WHERE id=?", (sid,), "Subkategori tidak ditemukan.")
     rows = db.execute(
-        "SELECT id, subcategory_id, position, name, description, kind, format, created_at, updated_at "
-        "FROM checklist_items WHERE subcategory_id=? ORDER BY position, id", (sid,)).fetchall()
+        "SELECT id, subcategory_id, catalog_document_id, position, name, description, kind, format, storage_folder,"
+        " created_at, updated_at FROM checklist_items WHERE subcategory_id=? ORDER BY position, id", (sid,)).fetchall()
     return jsonify({"items": [dict(r) for r in rows]})
 
 
@@ -553,11 +786,34 @@ def get_checklist(sid):
 def add_checklist_item(sid):
     db = get_db()
     row_or_404(db, "SELECT 1 FROM subcategories WHERE id=?", (sid,), "Subkategori tidak ditemukan.")
-    name, desc, kind, document_format = _item_fields(body())
+    data = body()
+    if "document_id" in data:
+        document_id = to_int(data["document_id"], "Dokumen")
+        if document_id <= 0:
+            raise ApiError("Dokumen tidak valid.", 400, "document_id")
+        document = row_or_404(
+            db, "SELECT * FROM document_catalog WHERE id=?", (document_id,), "Dokumen katalog tidak ditemukan.")
+    else:
+        fields = _item_fields(data)
+        document_id = _create_catalog_document(db, fields)
+        document = {
+            "id": document_id, "name": fields[0], "description": fields[1], "kind": fields[2],
+            "format": fields[3], "storage_folder": fields[4],
+        }
+    if db.execute(
+            "SELECT 1 FROM checklist_items WHERE subcategory_id=? AND catalog_document_id=?",
+            (sid, document_id)).fetchone():
+        raise ApiError("Dokumen sudah ada pada checklist subkategori ini.", 409, "document_id")
     pos = db.execute("SELECT COALESCE(MAX(position),0) FROM checklist_items WHERE subcategory_id=?", (sid,)).fetchone()[0] + 1
-    iid = db.execute("INSERT INTO checklist_items(subcategory_id,position,name,description,kind,format) "
-                     "VALUES (?,?,?,?,?,?)", (sid, pos, name, desc, kind, document_format)).lastrowid
+    iid = insert_id(
+        db, "INSERT INTO checklist_items(subcategory_id,catalog_document_id,position,name,description,kind,format,storage_folder) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+        (sid, document_id, pos, document["name"], document["description"], document["kind"],
+         document["format"], document["storage_folder"]))
     db.commit()
+    current_app.logger.info(
+        "document_catalog.assigned user_id=%s document_id=%s subcategory_id=%s",
+        g.user["id"], document_id, sid)
     _resync_subcategory(db, sid, g.user)
     return jsonify({"id": iid}), 201
 
@@ -566,15 +822,9 @@ def add_checklist_item(sid):
 @admin_required
 def update_checklist_item(iid):
     db = get_db()
-    it = row_or_404(db, "SELECT * FROM checklist_items WHERE id=?", (iid,), "Dokumen checklist tidak ditemukan.")
-    name, desc, kind, document_format = _item_fields(body())
-    if document_format != it["format"] and db.execute(
-            "SELECT 1 FROM uploaded_documents WHERE checklist_item_id=? LIMIT 1", (iid,)).fetchone():
-        raise ApiError("Hapus dokumen yang sudah diunggah sebelum mengubah format.", 409, "format")
-    db.execute("UPDATE checklist_items SET name=?, description=?, kind=?, format=?, condition_key=NULL, updated_at=? WHERE id=?",
-               (name, desc, kind, document_format, now_iso(), iid))
-    db.commit()
-    _resync_subcategory(db, it["subcategory_id"], g.user)
+    it = row_or_404(
+        db, "SELECT catalog_document_id FROM checklist_items WHERE id=?", (iid,), "Dokumen checklist tidak ditemukan.")
+    _update_catalog_document(db, it["catalog_document_id"], body(), g.user)
     return jsonify({"ok": True})
 
 
@@ -583,15 +833,19 @@ def update_checklist_item(iid):
 def delete_checklist_item(iid):
     db = get_db()
     it = row_or_404(db, "SELECT * FROM checklist_items WHERE id=?", (iid,), "Dokumen checklist tidak ditemukan.")
-    files = [services.doc_path(r["activity_id"], r["stored_name"]) for r in db.execute(
-        "SELECT activity_id, stored_name FROM uploaded_documents WHERE checklist_item_id=?", (iid,))]
+    if db.execute(
+            "SELECT 1 FROM uploaded_documents WHERE checklist_item_id=? LIMIT 1", (iid,)).fetchone():
+        raise ApiError(
+            "Dokumen masih memiliki unggahan. Hapus unggahan pada semua kegiatan sebelum melepasnya dari checklist.",
+            409)
     db.execute("DELETE FROM checklist_items WHERE id=?", (iid,))
     _renumber(db, "checklist_items", "subcategory_id", it["subcategory_id"])
     db.commit()
-    for p in files:
-        services.safe_unlink(p)
+    current_app.logger.info(
+        "document_catalog.unassigned user_id=%s document_id=%s subcategory_id=%s",
+        g.user["id"], it["catalog_document_id"], it["subcategory_id"])
     _resync_subcategory(db, it["subcategory_id"], g.user)
-    return jsonify({"ok": True, "deleted_files": len(files)})
+    return jsonify({"ok": True})
 
 
 @bp.post("/checklist/<int:iid>/move")
@@ -622,7 +876,7 @@ def list_activities():
     return jsonify({"activities": rows})
 
 
-def _activity_fields(db, data, creating):
+def _activity_fields(db, data, creating, current_pic_contact_id=None):
     name = text(data, "name", "Nama kegiatan", 200)
     adate = services.parse_date(data.get("activity_date"))
     end_date = services.parse_date(data.get("activity_end_date") or adate, "activity_end_date")
@@ -630,21 +884,15 @@ def _activity_fields(db, data, creating):
         raise ApiError("Tanggal selesai harus sama dengan atau setelah tanggal mulai.", 400, "activity_end_date")
     location = text(data, "location", "Tempat kegiatan", 200)
     notes = text(data, "notes", "Keterangan tambahan", 2000, required=False)
-    pic_ids = data.get("pic_ids")
-    if not isinstance(pic_ids, list) or not pic_ids:
-        raise ApiError("Pilih minimal satu PIC.", 400, "pic_ids")
-    pic_ids = sorted({to_int(p, "PIC") for p in pic_ids})
-    ph = ",".join("?" * len(pic_ids))
-    found = db.execute(
-        f"SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id WHERE r.name='pic' AND u.is_active=1 AND u.id IN ({ph})",
-        pic_ids).fetchall()
-    if len(found) != len(pic_ids):
-        raise ApiError("PIC yang dipilih tidak valid atau tidak aktif.", 400, "pic_ids")
+    pic_contact_id = to_int(data.get("pic_contact_id"), "PIC")
+    if pic_contact_id != current_pic_contact_id and not db.execute(
+            "SELECT 1 FROM pic_contacts WHERE id=? AND is_active=1", (pic_contact_id,)).fetchone():
+        raise ApiError("PIC yang dipilih tidak valid atau tidak aktif.", 400, "pic_contact_id")
     sub = None
     if creating:
         sub = to_int(data.get("subcategory_id"), "Subkategori")
         row_or_404(db, "SELECT 1 FROM subcategories WHERE id=?", (sub,), "Subkategori tidak ditemukan.")
-    return name, adate, end_date, location, notes, pic_ids, sub
+    return name, adate, end_date, location, notes, pic_contact_id, sub
 
 
 @bp.post("/activities")
@@ -652,16 +900,13 @@ def _activity_fields(db, data, creating):
 def create_activity():
     db = get_db()
     data = body()
-    if g.user["role"] == "pic":
-        data["pic_ids"] = [g.user["id"]]
-    name, adate, end_date, location, notes, pic_ids, sub = _activity_fields(db, data, True)
-    aid = db.execute(
-        "INSERT INTO activities(subcategory_id,name,activity_date,activity_end_date,location,notes,created_by) "
-        "VALUES (?,?,?,?,?,?,?)",
-        (sub, name, adate, end_date, location, notes, g.user["id"])).lastrowid
+    name, adate, end_date, location, notes, pic_contact_id, sub = _activity_fields(db, data, True)
+    aid = insert_id(
+        db, "INSERT INTO activities(subcategory_id,pic_contact_id,name,activity_date,"
+            "activity_end_date,location,notes,created_by) VALUES (?,?,?,?,?,?,?,?)",
+        (sub, pic_contact_id, name, adate, end_date, location, notes, g.user["id"]))
     db.execute("UPDATE activities SET code=? WHERE id=?", (f"KGT-{aid:06d}", aid))
-    for p in pic_ids:
-        db.execute("INSERT INTO activity_pics(activity_id,user_id) VALUES (?,?)", (aid, p))
+    services.log_history(db, aid, None, name, "create", g.user)
     db.commit()
     return jsonify({"id": aid}), 201
 
@@ -671,15 +916,43 @@ def create_activity():
 def update_activity(aid):
     db = get_db()
     act = activity_for(db, aid)
-    name, adate, end_date, location, notes, pic_ids, _ = _activity_fields(db, body(), False)
-    db.execute("UPDATE activities SET name=?, activity_date=?, activity_end_date=?, location=?, notes=?, updated_at=? WHERE id=?",
-               (name, adate, end_date, location, notes, now_iso(), aid))
-    db.execute("DELETE FROM activity_pics WHERE activity_id=?", (aid,))
-    for p in pic_ids:
-        db.execute("INSERT INTO activity_pics(activity_id,user_id) VALUES (?,?)", (aid, p))
-    db.commit()
-    # nama/tanggal berubah -> nama file PDF gabungan ikut diperbarui
-    if (act["name"], act["activity_date"], act["activity_end_date"]) != (name, adate, end_date):
+    name, adate, end_date, location, notes, pic_contact_id, _ = _activity_fields(
+        db, body(), False, act["pic_contact_id"])
+    old_keys = []
+    created_keys = []
+    try:
+        db.execute(
+            "UPDATE activities SET name=?, activity_date=?, activity_end_date=?, location=?, notes=?, "
+            "pic_contact_id=?, updated_at=? WHERE id=?",
+            (name, adate, end_date, location, notes, pic_contact_id, now_iso(), aid))
+        db.execute(
+            "UPDATE uploaded_documents SET source_activity_name=? WHERE source_activity_id=?",
+            (name, aid))
+        updated_act = {
+            "id": aid, "code": act["code"], "name": name,
+            "activity_date": adate, "activity_end_date": end_date,
+        }
+        old_keys, created_keys = services.relocate_activity_documents(db, updated_act)
+        services.log_history(db, aid, None, name, "update", g.user)
+        db.commit()
+    except StorageError as exc:
+        db.rollback()
+        for created in created_keys:
+            services.safe_delete(created)
+        current_app.logger.exception("Gagal memindahkan berkas kegiatan %s di penyimpanan", aid)
+        raise ApiError(
+            "Gagal memindahkan berkas ke folder baru di penyimpanan. Perubahan kegiatan dibatalkan; silakan coba lagi.",
+            502,
+        ) from exc
+    except Exception:
+        db.rollback()
+        for created in created_keys:
+            services.safe_delete(created)
+        raise
+    for old_key in old_keys:
+        services.safe_delete(old_key)
+    # nama/tanggal berubah atau berkas dipindahkan -> nama file PDF gabungan ikut diperbarui
+    if (act["name"], act["activity_date"], act["activity_end_date"]) != (name, adate, end_date) or old_keys:
         services.rebuild_merged(db, aid, g.user)
     return jsonify({"ok": True})
 
@@ -689,16 +962,10 @@ def update_activity(aid):
 def delete_activity(aid):
     db = get_db()
     activity_for(db, aid)
-    files = services.delete_activity_files(db, aid)
+    keys = services.activity_storage_keys(db, aid)
+    services.delete_storage_objects(keys)
     db.execute("DELETE FROM activities WHERE id=?", (aid,))
     db.commit()
-    for p in files:
-        services.safe_unlink(p)
-    d = services.uploads_dir(aid)
-    try:
-        d.rmdir()
-    except OSError:
-        pass
     return jsonify({"ok": True})
 
 
@@ -710,10 +977,8 @@ def get_activity(aid):
 
 
 @bp.get("/activities/<int:aid>/history")
-@login_required
+@admin_required
 def activity_history(aid):
-    if g.user["role"] == "operator":
-        raise ApiError("Peran Operator tidak dapat melihat riwayat perubahan.", 403)
     db = get_db()
     activity_for(db, aid)
     rows = db.execute("SELECT id, item_name, action, file_name, size_bytes, username, created_at "
@@ -722,6 +987,155 @@ def activity_history(aid):
 
 
 # ------------------------------------------------------------------ dokumen
+@bp.get("/activities/<int:aid>/reusable-documents")
+@login_required
+def list_reusable_documents(aid):
+    db = get_db()
+    act = activity_for(db, aid)
+    item_id = to_int(request.args.get("item_id"), "Dokumen") if request.args.get("item_id") else None
+    target_item = None
+    if item_id:
+        target_item = row_or_404(
+            db, "SELECT id, name, catalog_document_id, storage_folder FROM checklist_items "
+                "WHERE id=? AND subcategory_id=?",
+            (item_id, act["subcategory_id"]), "Dokumen checklist tidak ditemukan.")
+    sql = (
+        "SELECT d.id, d.original_name, d.size_bytes, d.page_count, d.updated_at, d.content_html, "
+        "d.source_activity_id, d.source_activity_name, d.source_activity_code, d.source_item_name, "
+        "a.id AS activity_id, a.code AS activity_code, a.name AS activity_name, "
+        "a.activity_date, a.activity_end_date, "
+        "s.id AS subcategory_id, s.name AS subcategory_name, "
+        "c.id AS category_id, c.name AS category_name, "
+        "i.id AS item_id, i.name AS item_name, i.catalog_document_id, i.storage_folder, "
+        "sa.name AS live_source_activity_name, sa.code AS live_source_activity_code "
+        "FROM uploaded_documents d "
+        "JOIN activities a ON a.id=d.activity_id "
+        "JOIN subcategories s ON s.id=a.subcategory_id "
+        "JOIN categories c ON c.id=s.category_id "
+        "JOIN checklist_items i ON i.id=d.checklist_item_id "
+        "LEFT JOIN activities sa ON sa.id=d.source_activity_id "
+        "WHERE d.activity_id != ? "
+        "ORDER BY d.updated_at DESC, d.id DESC LIMIT 300"
+    )
+    rows = db.execute(sql, (aid,)).fetchall()
+    target_name = (target_item["name"] or "").strip().lower() if target_item else ""
+    target_folder = (target_item["storage_folder"] or "").strip().lower() if target_item else ""
+    target_catalog = target_item["catalog_document_id"] if target_item else None
+    docs = []
+    for r in rows:
+        same_doc = False
+        if target_item:
+            if target_catalog and r["catalog_document_id"] == target_catalog:
+                same_doc = True
+            elif target_folder and (r["storage_folder"] or "").strip().lower() == target_folder:
+                same_doc = True
+            elif target_name and (r["item_name"] or "").strip().lower() == target_name:
+                same_doc = True
+        reused = None
+        if r["source_activity_name"] or r["source_activity_id"]:
+            reused = {
+                "activity_id": r["source_activity_id"],
+                "activity_name": r["live_source_activity_name"] or r["source_activity_name"],
+                "activity_code": r["live_source_activity_code"] or r["source_activity_code"],
+                "item_name": r["source_item_name"],
+            }
+        docs.append({
+            "id": r["id"],
+            "file_name": r["original_name"],
+            "size_bytes": r["size_bytes"],
+            "page_count": r["page_count"],
+            "updated_at": r["updated_at"],
+            "source": "editor" if (r["content_html"] or "").strip() else "pdf",
+            "activity_id": r["activity_id"],
+            "activity_code": r["activity_code"],
+            "activity_name": r["activity_name"],
+            "activity_date": r["activity_date"],
+            "activity_end_date": r["activity_end_date"],
+            "category_id": r["category_id"],
+            "category_name": r["category_name"],
+            "subcategory_id": r["subcategory_id"],
+            "subcategory_name": r["subcategory_name"],
+            "item_id": r["item_id"],
+            "item_name": r["item_name"],
+            "same_document": same_doc,
+            "reused_from": reused,
+        })
+    return jsonify({"documents": docs})
+
+
+@bp.post("/activities/<int:aid>/items/<int:iid>/reuse")
+@login_required
+def reuse_document(aid, iid):
+    db = get_db()
+    act = activity_for(db, aid)
+    if not can_upload(g.user):
+        raise ApiError("Peran Anda tidak diizinkan mengunggah dokumen.", 403)
+    it = row_or_404(db, "SELECT * FROM checklist_items WHERE id=? AND subcategory_id=?",
+                    (iid, act["subcategory_id"]), "Dokumen checklist tidak ditemukan.")
+    payload = body()
+    source_doc_id = to_int(payload.get("source_document_id"), "Dokumen sumber")
+    if source_doc_id <= 0:
+        raise ApiError("Dokumen sumber tidak valid.", 400, "source_document_id")
+    src = row_or_404(
+        db,
+        "SELECT d.*, a.name AS activity_name, a.code AS activity_code, i.name AS item_name "
+        "FROM uploaded_documents d "
+        "JOIN activities a ON a.id=d.activity_id "
+        "JOIN checklist_items i ON i.id=d.checklist_item_id "
+        "WHERE d.id=?",
+        (source_doc_id,), "Dokumen arsip tidak ditemukan.")
+    if src["activity_id"] == aid:
+        raise ApiError("Pilih dokumen dari kegiatan lain.", 400, "source_document_id")
+    shared_key = services.document_storage_key(src["activity_id"], src["stored_name"])
+    if not get_storage().exists(shared_key):
+        raise ApiError("File dokumen arsip tidak ditemukan di penyimpanan.", 404)
+
+    existing = db.execute("SELECT * FROM uploaded_documents WHERE activity_id=? AND checklist_item_id=?",
+                          (aid, iid)).fetchone()
+    src_code = src["activity_code"] or f"KGT-{src['activity_id']:06d}"
+    source_label = f"{src['activity_name']} ({src_code})"
+    history_file = f"{src['original_name']} · Salinan dari {source_label}"
+    pruned_keys = []
+    try:
+        ts = now_iso()
+        if existing:
+            db.execute(
+                "UPDATE uploaded_documents SET original_name=?, stored_name=?, size_bytes=?, page_count=?, sha256=?,"
+                " content_html='', editor_layout='{}',"
+                " source_activity_id=?, source_activity_name=?, source_activity_code=?, source_item_name=?,"
+                " uploaded_by=?, uploaded_by_name=?, uploaded_at=?, updated_at=? WHERE id=?",
+                (src["original_name"], shared_key, src["size_bytes"], src["page_count"], src["sha256"],
+                 src["activity_id"], src["activity_name"], src_code, src["item_name"],
+                 g.user["id"], g.user["full_name"], ts, ts, existing["id"]))
+        else:
+            db.execute(
+                "INSERT INTO uploaded_documents(activity_id,checklist_item_id,original_name,stored_name,size_bytes,"
+                "page_count,sha256,content_html,editor_layout,source_activity_id,source_activity_name,"
+                "source_activity_code,source_item_name,uploaded_by,uploaded_by_name,uploaded_at,updated_at) "
+                "VALUES (?,?,?,?,?,?,?,'','{}',?,?,?,?,?,?,?,?)",
+                (aid, iid, src["original_name"], shared_key, src["size_bytes"], src["page_count"], src["sha256"],
+                 src["activity_id"], src["activity_name"], src_code, src["item_name"],
+                 g.user["id"], g.user["full_name"], ts, ts))
+        services.log_history(db, aid, iid, it["name"], "reuse", g.user, history_file, src["size_bytes"])
+        if existing:
+            old_images = services.editor_image_ids_in_html(existing["content_html"])
+            if old_images:
+                pruned_keys = services.prune_editor_images(db, old_images)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    if existing and not services.stored_document_key_in_use(db, aid, existing["stored_name"]):
+        services.safe_delete(services.document_storage_key(aid, existing["stored_name"]))
+    for pruned in pruned_keys:
+        services.safe_delete(pruned)
+    result = services.rebuild_merged(db, aid, g.user)
+    detail = build_detail(db, activity_for(db, aid))
+    detail["merge_error"] = result["error"]
+    detail["action"] = "reuse"
+    return jsonify(detail), 200 if existing else 201
+
+
 @bp.post("/activities/<int:aid>/items/<int:iid>/document")
 @login_required
 def upload_document(aid, iid):
@@ -731,37 +1145,48 @@ def upload_document(aid, iid):
         raise ApiError("Peran Anda tidak diizinkan mengunggah dokumen.", 403)
     it = row_or_404(db, "SELECT * FROM checklist_items WHERE id=? AND subcategory_id=?",
                     (iid, act["subcategory_id"]), "Dokumen checklist tidak ditemukan.")
-    if it["format"] != "pdf":
-        raise ApiError("Item ini menggunakan format Editor Teks.", 400, "file")
+    if it["format"] not in ("pdf", "both"):
+        raise ApiError("Item ini hanya menggunakan format Editor Teks.", 400, "file")
     mb, max_bytes = services.get_max_upload_bytes(db)
     data, pages, original = services.read_and_validate_pdf(request.files.get("file"), max_bytes, mb)
 
-    stored = f"{iid}_{uuid.uuid4().hex}.pdf"
-    path = services.doc_path(aid, stored)
+    key = services.new_document_key(act, it, original)
     existing = db.execute("SELECT * FROM uploaded_documents WHERE activity_id=? AND checklist_item_id=?",
                           (aid, iid)).fetchone()
+    pruned_keys = []
     try:
-        services.write_atomic(path, data)
+        get_storage().put(key, data, "application/pdf",
+                          metadata=services.document_metadata(act, it, original, g.user))
         ts = now_iso()
         if existing:
             db.execute(
                 "UPDATE uploaded_documents SET original_name=?, stored_name=?, size_bytes=?, page_count=?, sha256=?,"
-                " uploaded_by=?, uploaded_at=?, updated_at=? WHERE id=?",
-                (original, stored, len(data), pages, services.sha256_hex(data), g.user["id"], ts, ts, existing["id"]))
+                " content_html='', editor_layout='{}',"
+                " source_activity_id=NULL, source_activity_name='', source_activity_code='', source_item_name='',"
+                " uploaded_by=?, uploaded_by_name=?, uploaded_at=?, updated_at=? WHERE id=?",
+                (original, key, len(data), pages, services.sha256_hex(data), g.user["id"],
+                 g.user["full_name"], ts, ts, existing["id"]))
         else:
             db.execute(
                 "INSERT INTO uploaded_documents(activity_id,checklist_item_id,original_name,stored_name,size_bytes,"
-                "page_count,sha256,uploaded_by,uploaded_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (aid, iid, original, stored, len(data), pages, services.sha256_hex(data), g.user["id"], ts, ts))
+                "page_count,sha256,uploaded_by,uploaded_by_name,uploaded_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (aid, iid, original, key, len(data), pages, services.sha256_hex(data), g.user["id"],
+                 g.user["full_name"], ts, ts))
         action = "replace" if existing else "upload"
         services.log_history(db, aid, iid, it["name"], action, g.user, original, len(data))
+        if existing:
+            old_images = services.editor_image_ids_in_html(existing["content_html"])
+            if old_images:
+                pruned_keys = services.prune_editor_images(db, old_images)
         db.commit()
     except Exception:
         db.rollback()
-        services.safe_unlink(path)
+        services.safe_delete(key)
         raise
-    if existing:  # file lama dibuang SETELAH file baru tersimpan; tidak ikut ke PDF gabungan
-        services.safe_unlink(services.doc_path(aid, existing["stored_name"]))
+    if existing and not services.stored_document_key_in_use(db, aid, existing["stored_name"]):
+        services.safe_delete(services.document_storage_key(aid, existing["stored_name"]))
+    for pruned in pruned_keys:
+        services.safe_delete(pruned)
     result = services.rebuild_merged(db, aid, g.user)
     detail = build_detail(db, activity_for(db, aid))
     detail["merge_error"] = result["error"]
@@ -778,8 +1203,8 @@ def save_editor_document(aid, iid):
         raise ApiError("Peran Anda tidak diizinkan mengunggah dokumen.", 403)
     it = row_or_404(db, "SELECT * FROM checklist_items WHERE id=? AND subcategory_id=?",
                     (iid, act["subcategory_id"]), "Dokumen checklist tidak ditemukan.")
-    if it["format"] != "editor":
-        raise ApiError("Item ini menggunakan format PDF.", 400, "content_html")
+    if it["format"] not in ("editor", "both"):
+        raise ApiError("Item ini hanya menggunakan format PDF.", 400, "content_html")
     request.max_content_length = MAX_EDITOR_REQUEST_BYTES
     payload = body()
     raw_content = payload.get("content_html")
@@ -788,40 +1213,59 @@ def save_editor_document(aid, iid):
     if len(raw_content) > MAX_EDITOR_HTML_CHARS:
         raise ApiError(f"Isi dokumen maksimal {MAX_EDITOR_HTML_CHARS} karakter.", 400, "content_html")
     layout = services.normalize_editor_layout(payload.get("layout", {}))
-    content_html = services.sanitize_editor_html(raw_content)
-    data, pages = services.render_editor_pdf(content_html, it["name"], layout)
+    created_image_keys = []
+    try:
+        content_html = services.sanitize_editor_html(raw_content, activity_id=aid, db=db, user=g.user,
+                                                     created_keys=created_image_keys)
+        data, pages = services.render_editor_pdf(content_html, it["name"], layout, db=db)
+    except Exception:
+        db.rollback()
+        for created in created_image_keys:
+            services.safe_delete(created)
+        raise
     layout_json = json.dumps(layout, separators=(",", ":"))
     original = re.sub(r"[\x00-\x1f/\\]", "_", it["name"]).strip()[:180] or "Dokumen"
     original += ".pdf"
-    stored = f"{iid}_{uuid.uuid4().hex}.pdf"
-    path = services.doc_path(aid, stored)
+    key = services.new_document_key(act, it, original)
     existing = db.execute("SELECT * FROM uploaded_documents WHERE activity_id=? AND checklist_item_id=?",
                           (aid, iid)).fetchone()
+    pruned_keys = []
     try:
-        services.write_atomic(path, data)
+        get_storage().put(key, data, "application/pdf",
+                          metadata=services.document_metadata(act, it, original, g.user))
         ts = now_iso()
         if existing:
             db.execute(
                 "UPDATE uploaded_documents SET original_name=?, stored_name=?, size_bytes=?, page_count=?, sha256=?,"
-                " content_html=?, editor_layout=?, uploaded_by=?, uploaded_at=?, updated_at=? WHERE id=?",
-                (original, stored, len(data), pages, services.sha256_hex(data), content_html, layout_json,
-                 g.user["id"], ts, ts, existing["id"]))
+                " content_html=?, editor_layout=?,"
+                " source_activity_id=NULL, source_activity_name='', source_activity_code='', source_item_name='',"
+                " uploaded_by=?, uploaded_by_name=?, uploaded_at=?, updated_at=? WHERE id=?",
+                (original, key, len(data), pages, services.sha256_hex(data), content_html, layout_json,
+                 g.user["id"], g.user["full_name"], ts, ts, existing["id"]))
         else:
             db.execute(
                 "INSERT INTO uploaded_documents(activity_id,checklist_item_id,original_name,stored_name,size_bytes,"
-                "page_count,sha256,content_html,editor_layout,uploaded_by,uploaded_at,updated_at) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (aid, iid, original, stored, len(data), pages, services.sha256_hex(data), content_html, layout_json,
-                 g.user["id"], ts, ts))
+                "page_count,sha256,content_html,editor_layout,uploaded_by,uploaded_by_name,uploaded_at,updated_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (aid, iid, original, key, len(data), pages, services.sha256_hex(data), content_html, layout_json,
+                 g.user["id"], g.user["full_name"], ts, ts))
         action = "replace" if existing else "upload"
         services.log_history(db, aid, iid, it["name"], action, g.user, original, len(data))
+        if existing:
+            old_images = services.editor_image_ids_in_html(existing["content_html"])
+            new_images = services.editor_image_ids_in_html(content_html)
+            pruned_keys = services.prune_editor_images(db, old_images - new_images)
         db.commit()
     except Exception:
         db.rollback()
-        services.safe_unlink(path)
+        services.safe_delete(key)
+        for created in created_image_keys:
+            services.safe_delete(created)
         raise
-    if existing:
-        services.safe_unlink(services.doc_path(aid, existing["stored_name"]))
+    if existing and not services.stored_document_key_in_use(db, aid, existing["stored_name"]):
+        services.safe_delete(services.document_storage_key(aid, existing["stored_name"]))
+    for pruned in pruned_keys:
+        services.safe_delete(pruned)
     result = services.rebuild_merged(db, aid, g.user)
     detail = build_detail(db, activity_for(db, aid))
     detail["merge_error"] = result["error"]
@@ -839,10 +1283,19 @@ def delete_document(aid, iid):
     d = row_or_404(db, "SELECT d.*, i.name AS item_name FROM uploaded_documents d JOIN checklist_items i "
                        "ON i.id=d.checklist_item_id WHERE d.activity_id=? AND d.checklist_item_id=?",
                    (aid, iid), "Dokumen belum diunggah.")
-    db.execute("DELETE FROM uploaded_documents WHERE id=?", (d["id"],))
-    services.log_history(db, aid, iid, d["item_name"], "delete", g.user, d["original_name"], d["size_bytes"])
-    db.commit()
-    services.safe_unlink(services.doc_path(aid, d["stored_name"]))
+    image_ids = services.editor_image_ids_in_html(d["content_html"])
+    try:
+        db.execute("DELETE FROM uploaded_documents WHERE id=?", (d["id"],))
+        services.log_history(db, aid, iid, d["item_name"], "delete", g.user, d["original_name"], d["size_bytes"])
+        pruned_keys = services.prune_editor_images(db, image_ids)
+        keys = list(pruned_keys)
+        if not services.stored_document_key_in_use(db, aid, d["stored_name"]):
+            keys.insert(0, services.document_storage_key(aid, d["stored_name"]))
+        services.delete_storage_objects(keys)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     result = services.rebuild_merged(db, aid, g.user)   # PDF gabungan lama otomatis tidak valid
     detail = build_detail(db, activity_for(db, aid))
     detail["merge_error"] = result["error"]
@@ -857,17 +1310,51 @@ def get_editor_document(doc_id):
                        "JOIN checklist_items i ON i.id=d.checklist_item_id WHERE d.id=?",
                    (doc_id,), "Dokumen tidak ditemukan.")
     activity_for(db, d["activity_id"])
-    if d["format"] != "editor":
-        raise ApiError("Dokumen ini tidak menggunakan Editor Teks.", 404)
+    if d["format"] not in ("editor", "both") or not (d["content_html"] or "").strip():
+        raise ApiError("Dokumen ini tidak memiliki isi Editor Teks.", 404)
     return jsonify({"content_html": d["content_html"],
                     "layout": services.editor_layout_from_json(d["editor_layout"])})
 
 
-def _send_pdf(path, name, download):
-    if not path.exists():
-        raise ApiError("File tidak ditemukan di penyimpanan.", 404)
+@bp.post("/activities/<int:aid>/editor-images")
+@login_required
+def upload_editor_image(aid):
+    """Unggah gambar editor ke R2 (Folder 1 - Editor Teks)."""
+    db = get_db()
+    activity_for(db, aid)
+    if not can_upload(g.user):
+        raise ApiError("Peran Anda tidak diizinkan mengunggah gambar.", 403)
+    request.max_content_length = services.MAX_EDITOR_IMAGE_BYTES + 1024 * 1024
+    data, mime, width, height, original = services.read_editor_image(request.files.get("file"))
+    stored = services.store_editor_image(db, aid, data, mime, width, height, original, g.user)
+    db.commit()
+    return jsonify({
+        "id": stored["id"], "url": f"/api/editor-images/{stored['id']}", "mime": mime,
+        "size_bytes": len(data), "width": width, "height": height, "original_name": original,
+    }), 201
+
+
+@bp.get("/editor-images/<int:image_id>")
+@login_required
+def get_editor_image(image_id):
+    db = get_db()
+    img = row_or_404(db, "SELECT activity_id, object_key, mime, original_name FROM editor_images WHERE id=?",
+                     (image_id,), "Gambar tidak ditemukan.")
+    activity_for(db, img["activity_id"])
+    try:
+        data = get_storage().get(img["object_key"])
+    except StorageObjectNotFound:
+        raise ApiError("Gambar tidak ditemukan di penyimpanan.", 404)
+    resp = send_file(io.BytesIO(data), mimetype=img["mime"], conditional=True, max_age=3600,
+                     download_name=img["original_name"] or f"gambar-{image_id}")
+    resp.headers["Cache-Control"] = "private, max-age=3600"
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    return resp
+
+
+def _send_pdf(data, name, download):
     safe_name = re.sub(r'[\r\n"\\/]', "_", name)
-    resp = send_file(path, mimetype="application/pdf", as_attachment=download, download_name=safe_name,
+    resp = send_file(io.BytesIO(data), mimetype="application/pdf", as_attachment=download, download_name=safe_name,
                      conditional=True, max_age=0)
     resp.headers["Cache-Control"] = "private, no-store"
     resp.headers["X-Content-Type-Options"] = "nosniff"
@@ -880,8 +1367,12 @@ def get_document_file(doc_id):
     db = get_db()
     d = row_or_404(db, "SELECT * FROM uploaded_documents WHERE id=?", (doc_id,), "Dokumen tidak ditemukan.")
     activity_for(db, d["activity_id"])      # cek hak akses
-    return _send_pdf(services.doc_path(d["activity_id"], d["stored_name"]), d["original_name"],
-                     request.args.get("download") == "1")
+    key = services.document_storage_key(d["activity_id"], d["stored_name"])
+    try:
+        data = get_storage().get(key)
+    except StorageObjectNotFound:
+        raise ApiError("File tidak ditemukan di penyimpanan.", 404)
+    return _send_pdf(data, d["original_name"], request.args.get("download") == "1")
 
 
 @bp.get("/activities/<int:aid>/merged")
@@ -892,5 +1383,8 @@ def get_merged(aid):
     m = db.execute("SELECT * FROM merged_results WHERE activity_id=?", (aid,)).fetchone()
     if not m or not m["is_valid"] or not m["stored_name"]:
         raise ApiError("Dokumen belum lengkap. Lengkapi seluruh dokumen wajib untuk membuat PDF gabungan.", 409)
-    return _send_pdf(services.merged_dir() / m["stored_name"], m["file_name"],
-                     request.args.get("inline") != "1")
+    try:
+        data = get_storage().get(services.merged_storage_key(m["stored_name"]))
+    except StorageObjectNotFound:
+        raise ApiError("File PDF gabungan tidak ditemukan di penyimpanan. Muat ulang kegiatan untuk membuatnya kembali.", 404)
+    return _send_pdf(data, m["file_name"], request.args.get("inline") != "1")

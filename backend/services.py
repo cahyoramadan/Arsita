@@ -4,57 +4,202 @@ import hashlib
 import html
 import io
 import json
-import os
 import re
 import unicodedata
 import uuid
 import warnings
 from datetime import date
 from html.parser import HTMLParser
-from pathlib import Path
 from threading import Lock
 
 from flask import current_app
 from PIL import Image, UnidentifiedImageError
 from pypdf import PdfReader, PdfWriter
 
-from .db import now_iso
+from . import folders
+from .db import insert_id, now_iso
 from .errors import ApiError
+from .storage import StorageError, StorageObjectNotFound, get_storage
 
 _merge_lock = Lock()
 
 
-# ------------------------------------------------------------------ path / storage
-def uploads_dir(activity_id):
-    d = Path(current_app.config["STORAGE_DIR"]) / "uploads" / str(int(activity_id))
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+# ------------------------------------------------------------------ key penyimpanan
+def _file_slug(text, fallback="dokumen", maxlen=60):
+    base = str(text or "").replace("\\", "/").split("/")[-1]
+    if "." in base:
+        base = base.rsplit(".", 1)[0]
+    slug = unicodedata.normalize("NFKD", base).encode("ascii", "ignore").decode("ascii")
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "_", slug).strip("._-")
+    return slug[:maxlen].strip("._-") or fallback
 
 
-def merged_dir():
-    d = Path(current_app.config["STORAGE_DIR"]) / "merged"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
+def _activity_code(activity):
+    return activity["code"] or f"KGT-{int(activity['id']):06d}"
 
 
-def doc_path(activity_id, stored_name):
-    # stored_name selalu uuid hasil generate sendiri; tetap dipastikan tidak ada path traversal
-    if os.path.basename(stored_name) != stored_name:
-        raise ApiError("Nama file tidak valid.", 400)
-    return uploads_dir(activity_id) / stored_name
+def _activity_folder_name(activity):
+    activity_date = date.fromisoformat(activity["activity_date"]).strftime("%d-%m-%Y")
+    name = unicodedata.normalize("NFKD", activity["name"]).encode("ascii", "ignore").decode("ascii")
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("._-")[:80].strip("._-") or "Kegiatan"
+    return f"{activity_date}-{slug}"
 
 
-def safe_unlink(path):
+def document_storage_key(activity_id, stored_name):
+    """Key objek dokumen. Nilai lama (tanpa '/') tetap dipetakan ke folder lokal."""
+    if not isinstance(stored_name, str) or not stored_name.strip():
+        raise ApiError("Nama file penyimpanan tidak valid.", 500)
+    if "/" in stored_name or "\\" in stored_name:
+        return stored_name
+    return f"uploads/{int(activity_id)}/{stored_name}"
+
+
+def merged_storage_key(stored_name):
+    if not isinstance(stored_name, str) or not stored_name.strip():
+        raise ApiError("Nama file PDF gabungan tidak valid.", 500)
+    if "/" in stored_name or "\\" in stored_name:
+        return stored_name
+    return f"merged/{stored_name}"
+
+
+def r2_document_key(activity, item, original_name, timestamp=None):
+    """Key R2 untuk dokumen pendukung (Folder 2)."""
+    ts = timestamp or now_iso()
+    folder = item["storage_folder"] or ""
+    if not folder or folder == folders.DEFAULT_FOLDER:
+        folder = folders.classify_storage_folder(item["name"])
+    activity_folder = _activity_folder_name(activity)
+    return (f"dokumen-pendukung/{folder}/{ts[0:4]}/{ts[5:7]}/{activity_folder}/"
+            f"{int(item['id'])}_{uuid.uuid4().hex}_{_file_slug(original_name)}.pdf")
+
+
+def r2_merged_key(activity):
+    """Key R2 untuk PDF gabungan."""
+    return f"pdf-gabungan/{_activity_code(activity)}/{int(activity['id'])}_{uuid.uuid4().hex}.pdf"
+
+
+def new_document_key(activity, item, original_name):
+    if get_storage().name == "local":
+        return f"uploads/{int(activity['id'])}/{int(item['id'])}_{uuid.uuid4().hex}.pdf"
+    return r2_document_key(activity, item, original_name)
+
+
+def new_merged_key(activity):
+    if get_storage().name == "local":
+        return f"merged/{int(activity['id'])}_{uuid.uuid4().hex}.pdf"
+    return r2_merged_key(activity)
+
+
+def new_editor_image_key(extension):
+    ts = now_iso()
+    return f"editor-teks/{ts[0:4]}/{ts[5:7]}/{uuid.uuid4().hex}.{extension}"
+
+
+def document_metadata(activity, item, original_name, user=None, uploaded_at=None):
+    return {
+        "original-name": original_name,
+        "activity-id": activity["id"],
+        "activity-code": _activity_code(activity),
+        "item-id": item["id"],
+        "item-name": item["name"],
+        "storage-folder": item["storage_folder"] or folders.classify_storage_folder(item["name"]),
+        "uploaded-by": user["id"] if user else "",
+        "uploaded-at": uploaded_at or now_iso(),
+    }
+
+
+def merged_metadata(activity):
+    return {
+        "activity-id": activity["id"],
+        "activity-code": _activity_code(activity),
+        "kind": "pdf-gabungan",
+        "generated-at": now_iso(),
+    }
+
+
+def safe_delete(key):
     try:
-        Path(path).unlink(missing_ok=True)
-    except OSError:
-        current_app.logger.warning("Gagal menghapus file %s", path)
+        get_storage().delete(key)
+    except StorageError:
+        current_app.logger.exception("Gagal menghapus objek penyimpanan %s", key)
 
 
-def write_atomic(path, data):
-    tmp = Path(str(path) + ".tmp")
-    tmp.write_bytes(data)
-    os.replace(tmp, path)
+def delete_storage_objects(keys):
+    """Delete objects before their database references are committed."""
+    failures = []
+    storage = get_storage()
+    for key in dict.fromkeys(keys):
+        try:
+            storage.delete(key)
+        except StorageError:
+            current_app.logger.exception("Gagal menghapus objek penyimpanan %s", key)
+            failures.append(key)
+    if failures:
+        raise ApiError(
+            "Gagal menghapus berkas dari penyimpanan. Data belum dihapus dari aplikasi; "
+            "periksa koneksi dan izin R2, lalu coba lagi.",
+            502,
+        )
+
+
+def stored_document_key_in_use(db, activity_id, stored_name, exclude_activity_id=None):
+    """Periksa apakah objek penyimpanan masih dirujuk oleh dokumen kegiatan lain."""
+    canonical = document_storage_key(activity_id, stored_name)
+    sql = "SELECT activity_id, stored_name FROM uploaded_documents WHERE stored_name IN (?, ?)"
+    args = [canonical, stored_name]
+    if exclude_activity_id is not None:
+        sql += " AND activity_id != ?"
+        args.append(exclude_activity_id)
+    for row in db.execute(sql, args).fetchall():
+        if document_storage_key(row["activity_id"], row["stored_name"]) == canonical:
+            return True
+    return False
+
+
+def relocated_document_key(stored_name, activity):
+    """Perbarui segmen <DD-MM-YYYY>-<nama-kegiatan> pada key R2 dokumen pendukung."""
+    if not isinstance(stored_name, str):
+        return None
+    parts = stored_name.split("/")
+    if len(parts) != 6 or parts[0] != "dokumen-pendukung":
+        return None
+    new_folder = _activity_folder_name(activity)
+    if parts[4] == new_folder:
+        return None
+    return "/".join([parts[0], parts[1], parts[2], parts[3], new_folder, parts[5]])
+
+
+def relocate_activity_documents(db, activity):
+    """Salin dokumen milik kegiatan ke folder R2 baru (copy-first) dan sinkronkan seluruh referensi stored_name."""
+    rows = db.execute(
+        "SELECT d.id, d.stored_name, d.original_name, d.uploaded_by, d.uploaded_at, "
+        "i.id AS item_id, i.name AS item_name, i.storage_folder "
+        "FROM uploaded_documents d JOIN checklist_items i ON i.id=d.checklist_item_id "
+        "WHERE d.activity_id=? AND (d.source_activity_name IS NULL OR d.source_activity_name='') ORDER BY d.id",
+        (activity["id"],),
+    ).fetchall()
+    storage = get_storage()
+    old_keys = []
+    created_keys = []
+    try:
+        for row in rows:
+            old_key = row["stored_name"]
+            new_key = relocated_document_key(old_key, activity)
+            if not new_key:
+                continue
+            item = {"id": row["item_id"], "name": row["item_name"], "storage_folder": row["storage_folder"]}
+            uploader = {"id": row["uploaded_by"]} if row["uploaded_by"] else None
+            meta = document_metadata(activity, item, row["original_name"], uploader, uploaded_at=row["uploaded_at"])
+            storage.copy(old_key, new_key, content_type="application/pdf", metadata=meta)
+            created_keys.append(new_key)
+            # Perbarui semua baris (termasuk kegiatan lain yang memakai arsip ini) agar tetap menunjuk 1 objek R2
+            db.execute("UPDATE uploaded_documents SET stored_name=? WHERE stored_name=?", (new_key, old_key))
+            old_keys.append(old_key)
+    except Exception:
+        for created in created_keys:
+            safe_delete(created)
+        raise
+    return old_keys, created_keys
 
 
 # ------------------------------------------------------------------ settings
@@ -147,16 +292,18 @@ def editor_layout_from_json(value):
         return dict(EDITOR_LAYOUT_DEFAULT)
 
 
-def _validated_editor_image(src):
+EDITOR_IMAGE_URL_RE = re.compile(r"/api/editor-images/(\d+)")
+
+
+def editor_image_id_from_src(src):
     if not isinstance(src, str):
-        raise ApiError("Data gambar tidak valid.", 400, "content_html")
-    match = re.fullmatch(r"data:image/(png|jpeg);base64,([A-Za-z0-9+/]*={0,2})", src, re.IGNORECASE)
-    if not match:
-        raise ApiError("Gambar harus berupa PNG atau JPEG yang valid.", 400, "content_html")
-    try:
-        data = base64.b64decode(match.group(2), validate=True)
-    except ValueError:
-        raise ApiError("Data gambar tidak valid.", 400, "content_html")
+        return None
+    match = EDITOR_IMAGE_URL_RE.fullmatch(src.strip())
+    return int(match.group(1)) if match else None
+
+
+def _validate_image_bytes(data):
+    """Validasi PNG/JPEG dari byte mentah. Return (mime, width, height)."""
     if not data or len(data) > MAX_EDITOR_IMAGE_BYTES:
         raise ApiError("Ukuran gambar maksimal 25 MB.", 400, "content_html")
     try:
@@ -176,7 +323,22 @@ def _validated_editor_image(src):
             Image.DecompressionBombWarning):
         raise ApiError("Gambar rusak atau tidak dapat dibaca.", 400, "content_html")
     mime = "image/png" if image_format == "PNG" else "image/jpeg"
-    return data, mime
+    return mime, width, height
+
+
+def _validated_editor_image(src):
+    """Validasi data URL gambar. Return (bytes, mime, width, height)."""
+    if not isinstance(src, str):
+        raise ApiError("Data gambar tidak valid.", 400, "content_html")
+    match = re.fullmatch(r"data:image/(png|jpeg);base64,([A-Za-z0-9+/]*={0,2})", src, re.IGNORECASE)
+    if not match:
+        raise ApiError("Gambar harus berupa PNG atau JPEG yang valid.", 400, "content_html")
+    try:
+        data = base64.b64decode(match.group(2), validate=True)
+    except ValueError:
+        raise ApiError("Data gambar tidak valid.", 400, "content_html")
+    mime, width, height = _validate_image_bytes(data)
+    return data, mime, width, height
 
 
 class _EditorHtmlParser(HTMLParser):
@@ -205,14 +367,20 @@ class _EditorHtmlParser(HTMLParser):
             return
         if tag == "img":
             values = dict(attrs)
-            data, mime = _validated_editor_image(values.get("src", ""))
+            raw_src = values.get("src", "")
+            reference = editor_image_id_from_src(raw_src)
+            if reference is not None:
+                canonical_src = f"/api/editor-images/{reference}"
+            else:
+                data, mime, _width, _height = _validated_editor_image(raw_src)
+                canonical_src = f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
             alt = values.get("alt", "")
             if not isinstance(alt, str):
                 alt = ""
             width = self._width(values.get("width"), values.get("style", ""))
             align = self._alignment(values.get("align"), values.get("style", ""))
             image_attrs = {
-                "src": f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}",
+                "src": canonical_src,
                 "alt": re.sub(r"[\x00-\x1f]", " ", alt)[:200],
             }
             if width:
@@ -403,12 +571,97 @@ def _serialize_editor_nodes(nodes):
     return "".join(output)
 
 
-def sanitize_editor_html(content_html):
+def _image_extension(mime):
+    return "png" if mime == "image/png" else "jpg"
+
+
+def store_editor_image(db, activity_id, data, mime, width, height, original_name, user):
+    """Simpan gambar editor ke R2 dan catat di tabel editor_images."""
+    key = new_editor_image_key(_image_extension(mime))
+    get_storage().put(key, data, mime, metadata={
+        "activity-id": activity_id,
+        "original-name": original_name,
+        "uploaded-by": user["id"] if user else "",
+        "uploaded-at": now_iso(),
+    })
+    image_id = insert_id(
+        db, "INSERT INTO editor_images(activity_id,object_key,original_name,mime,size_bytes,width,height,uploaded_by)"
+            " VALUES (?,?,?,?,?,?,?,?)",
+        (activity_id, key, original_name[:200], mime, len(data), width, height, user["id"] if user else None))
+    return {"id": image_id, "object_key": key, "mime": mime, "size_bytes": len(data),
+            "width": width, "height": height, "original_name": original_name[:200]}
+
+
+def read_editor_image(file_storage):
+    """Baca dan validasi gambar yang diunggah langsung ke editor."""
+    if file_storage is None or not file_storage.filename:
+        raise ApiError("Pilih gambar terlebih dahulu.", 400, "file")
+    original = (file_storage.filename or "").replace("\\", "/").split("/")[-1].strip()
+    original = re.sub(r"[\x00-\x1f]", "", original)[:200] or "gambar"
+    data = file_storage.stream.read(MAX_EDITOR_IMAGE_BYTES + 1)
+    if len(data) > MAX_EDITOR_IMAGE_BYTES:
+        raise ApiError("Ukuran gambar maksimal 25 MB.", 400, "file")
+    mime, width, height = _validate_image_bytes(data)
+    return data, mime, width, height, original
+
+
+def _persist_inline_editor_images(nodes, db, activity_id, user, created_keys=None):
+    """Ubah data URL lama menjadi objek R2; pastikan gambar referensi milik kegiatan ini."""
+    for node in nodes:
+        if isinstance(node, str):
+            continue
+        if node["tag"] == "img":
+            raw_src = node["attrs"].get("src", "")
+            reference = editor_image_id_from_src(raw_src)
+            if reference is not None:
+                row = db.execute("SELECT activity_id FROM editor_images WHERE id=?", (reference,)).fetchone()
+                if row is None or int(row["activity_id"]) != int(activity_id):
+                    raise ApiError("Gambar editor tidak ditemukan pada kegiatan ini.", 400, "content_html")
+                continue
+            data, mime, width, height = _validated_editor_image(raw_src)
+            stored = store_editor_image(db, activity_id, data, mime, width, height,
+                                        node["attrs"].get("alt") or "gambar", user)
+            node["attrs"]["src"] = f"/api/editor-images/{stored['id']}"
+            if created_keys is not None:
+                created_keys.append(stored["object_key"])
+        else:
+            _persist_inline_editor_images(node["children"], db, activity_id, user, created_keys)
+
+
+def editor_image_ids_in_html(content_html):
+    return {int(value) for value in re.findall(r"/api/editor-images/(\d+)", content_html or "")}
+
+
+def _referenced_editor_image_ids(db):
+    referenced = set()
+    for row in db.execute("SELECT content_html FROM uploaded_documents "
+                          "WHERE content_html LIKE ?", ("%/api/editor-images/%",)):
+        referenced |= editor_image_ids_in_html(row["content_html"])
+    return referenced
+
+
+def prune_editor_images(db, image_ids):
+    """Hapus gambar yang tidak lagi dirujuk dokumen mana pun. Return key untuk dihapus dari storage."""
+    keys = []
+    referenced = _referenced_editor_image_ids(db)
+    for image_id in sorted(set(image_ids)):
+        if image_id in referenced:
+            continue
+        row = db.execute("SELECT object_key FROM editor_images WHERE id=?", (image_id,)).fetchone()
+        if row:
+            db.execute("DELETE FROM editor_images WHERE id=?", (image_id,))
+            keys.append(row["object_key"])
+    return keys
+
+
+def sanitize_editor_html(content_html, activity_id=None, db=None, user=None, created_keys=None):
     """Keep supported formatting, safe images, and bounded tables; discard active markup."""
     nodes = _editor_nodes(content_html)
     _validate_editor_tables(nodes)
     if not _editor_text(nodes).strip():
         raise ApiError("Isi dokumen tidak boleh kosong.", 400, "content_html")
+    if db is not None and activity_id is not None:
+        _persist_inline_editor_images(nodes, db, activity_id, user, created_keys)
     return _serialize_editor_nodes(nodes)
 
 
@@ -442,7 +695,23 @@ def _editor_inline_markup(nodes):
     return "".join(output)
 
 
-def render_editor_pdf(content_html, title, layout=None):
+def _editor_image_bytes(src, db):
+    reference = editor_image_id_from_src(src)
+    if reference is None:
+        data, _mime, _width, _height = _validated_editor_image(src)
+        return data
+    if db is None:
+        raise ApiError("Gambar editor tidak dapat dibaca.", 500)
+    row = db.execute("SELECT object_key FROM editor_images WHERE id=?", (reference,)).fetchone()
+    if row is None:
+        raise ApiError("Gambar editor tidak ditemukan.", 500)
+    try:
+        return get_storage().get(row["object_key"])
+    except StorageObjectNotFound:
+        raise ApiError("Gambar editor tidak ditemukan di penyimpanan.", 500)
+
+
+def render_editor_pdf(content_html, title, layout=None, db=None):
     """Render sanitized editor content to a PDF for download and merging."""
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT, TA_RIGHT
@@ -482,7 +751,7 @@ def render_editor_pdf(content_html, title, layout=None):
         return Paragraph(_editor_inline_markup(nodes_to_render) or " ", style)
 
     def image_flowable(node, max_width=available_width, max_height=available_height):
-        data, _mime = _validated_editor_image(node["attrs"]["src"])
+        data = _editor_image_bytes(node["attrs"]["src"], db)
         image = ReportLabImage(io.BytesIO(data))
         requested_width = max_width * int(node["attrs"].get("width", "100%")[:-1]) / 100
         scale = min(requested_width / image.imageWidth, max_height / image.imageHeight)
@@ -672,17 +941,29 @@ def compute_progress(db, activity_ids):
     return out
 
 
-def checklist_for_activity(db, activity_id, subcategory_id):
+def checklist_for_activity(db, activity_id, subcategory_id, include_actor=True):
     """Daftar checklist + status unggahan untuk halaman detail."""
     docs = {r["checklist_item_id"]: r for r in db.execute(
-        "SELECT d.*, u.full_name AS uploader_name, u.username AS uploader_username "
-        "FROM uploaded_documents d LEFT JOIN users u ON u.id=d.uploaded_by WHERE d.activity_id=?", (activity_id,))}
+        "SELECT d.*, u.full_name AS uploader_name, u.username AS uploader_username, "
+        "sa.name AS live_source_activity_name, sa.code AS live_source_activity_code "
+        "FROM uploaded_documents d "
+        "LEFT JOIN users u ON u.id=d.uploaded_by "
+        "LEFT JOIN activities sa ON sa.id=d.source_activity_id "
+        "WHERE d.activity_id=?", (activity_id,))}
     rows = db.execute(
         "SELECT * FROM checklist_items WHERE subcategory_id=? ORDER BY position, id",
         (subcategory_id,)).fetchall()
     result = []
     for n, it in enumerate(rows, 1):
         d = docs.get(it["id"])
+        reused = None
+        if d is not None and (d["source_activity_name"] or d["source_activity_id"]):
+            reused = {
+                "activity_id": d["source_activity_id"],
+                "activity_name": d["live_source_activity_name"] or d["source_activity_name"],
+                "activity_code": d["live_source_activity_code"] or d["source_activity_code"],
+                "item_name": d["source_item_name"],
+            }
         result.append({
             "id": it["id"], "number": n, "name": it["name"], "description": it["description"],
             "kind": it["kind"], "format": it["format"], "required": it["kind"] == "wajib",
@@ -690,7 +971,10 @@ def checklist_for_activity(db, activity_id, subcategory_id):
             "document": None if d is None else {
                 "id": d["id"], "file_name": d["original_name"], "size_bytes": d["size_bytes"],
                 "page_count": d["page_count"], "uploaded_at": d["uploaded_at"], "updated_at": d["updated_at"],
-                "uploader": d["uploader_name"] or d["uploader_username"] or "—",
+                "uploader": (d["uploader_name"] or d["uploader_username"] or d["uploaded_by_name"] or "—")
+                if include_actor else None,
+                "source": "editor" if (d["content_html"] or "").strip() else "pdf",
+                "reused_from": reused,
             },
         })
     return result
@@ -745,12 +1029,13 @@ def rebuild_merged(db, activity_id, user=None):
         old_stored = db.execute("SELECT stored_name FROM merged_results WHERE activity_id=?",
                                 (activity_id,)).fetchone()
         old_stored = old_stored["stored_name"] if old_stored else None
+        old_key = merged_storage_key(old_stored) if old_stored else None
 
         if not prog["complete"]:
             invalidate_merged(db, activity_id)
             db.commit()
-            if old_stored:
-                safe_unlink(merged_dir() / old_stored)
+            if old_key:
+                safe_delete(old_key)
             return {"merged": False, "error": None}
 
         # Susun dokumen mengikuti urutan checklist (bukan urutan waktu unggah)
@@ -763,31 +1048,32 @@ def rebuild_merged(db, activity_id, user=None):
             if d is not None:
                 parts.append((it["name"], d))
 
-        new_stored = f"{activity_id}_{uuid.uuid4().hex}.pdf"
-        new_path = merged_dir() / new_stored
+        new_key = new_merged_key(act)
         try:
             writer = PdfWriter()
             total_pages = 0
             for name, d in parts:
-                p = doc_path(activity_id, d["stored_name"])
-                if not p.exists():
+                key = document_storage_key(activity_id, d["stored_name"])
+                try:
+                    raw = get_storage().get(key)
+                except StorageObjectNotFound:
                     raise ApiError(f"File dokumen '{name}' tidak ditemukan di penyimpanan.", 500)
                 before = len(writer.pages)
-                writer.append(PdfReader(str(p), strict=False), outline_item=name)
+                writer.append(PdfReader(io.BytesIO(raw), strict=False), outline_item=name)
                 total_pages += len(writer.pages) - before
             buf = io.BytesIO()
             writer.write(buf)
             data = buf.getvalue()
-            write_atomic(new_path, data)
+            get_storage().put(new_key, data, "application/pdf", metadata=merged_metadata(act))
         except Exception as exc:  # noqa: BLE001 - kegagalan merge tidak boleh menggagalkan unggahan
-            safe_unlink(new_path)
+            safe_delete(new_key)
             msg = exc.message if isinstance(exc, ApiError) else "Gagal menggabungkan PDF."
             current_app.logger.exception("Gagal merge PDF kegiatan %s", activity_id)
             invalidate_merged(db, activity_id, error=msg)
             _upsert_merge_error(db, activity_id, msg)
             db.commit()
-            if old_stored:
-                safe_unlink(merged_dir() / old_stored)
+            if old_key:
+                safe_delete(old_key)
             return {"merged": False, "error": msg}
 
         ts = now_iso()
@@ -797,12 +1083,12 @@ def rebuild_merged(db, activity_id, user=None):
             " stored_name=excluded.stored_name, size_bytes=excluded.size_bytes, page_count=excluded.page_count,"
             " doc_count=excluded.doc_count, is_valid=1, error=NULL, generated_at=excluded.generated_at,"
             " updated_at=excluded.updated_at",
-            (activity_id, merged_filename(act), new_stored, len(data), total_pages, len(parts), ts, ts))
+            (activity_id, merged_filename(act), new_key, len(data), total_pages, len(parts), ts, ts))
         log_history(db, activity_id, None, "PDF gabungan", "merge", user,
                     merged_filename(act), len(data))
         db.commit()
-        if old_stored:
-            safe_unlink(merged_dir() / old_stored)
+        if old_key:
+            safe_delete(old_key)
         return {"merged": True, "error": None}
 
 
@@ -826,14 +1112,18 @@ def merged_info(db, activity_id):
 
 
 # ------------------------------------------------------------------ penghapusan data + file
-def delete_activity_files(db, activity_id):
-    """Kumpulkan path file milik kegiatan (dihapus dari disk setelah commit)."""
-    paths = [doc_path(activity_id, r["stored_name"]) for r in db.execute(
-        "SELECT stored_name FROM uploaded_documents WHERE activity_id=?", (activity_id,))]
+def activity_storage_keys(db, activity_id):
+    """Kumpulkan key objek milik kegiatan yang tidak lagi dipakai kegiatan lain."""
+    keys = []
+    for r in db.execute("SELECT stored_name FROM uploaded_documents WHERE activity_id=?", (activity_id,)):
+        if not stored_document_key_in_use(db, activity_id, r["stored_name"], exclude_activity_id=activity_id):
+            keys.append(document_storage_key(activity_id, r["stored_name"]))
+    keys += [r["object_key"] for r in db.execute(
+        "SELECT object_key FROM editor_images WHERE activity_id=?", (activity_id,))]
     m = db.execute("SELECT stored_name FROM merged_results WHERE activity_id=?", (activity_id,)).fetchone()
     if m and m["stored_name"]:
-        paths.append(merged_dir() / m["stored_name"])
-    return paths
+        keys.append(merged_storage_key(m["stored_name"]))
+    return keys
 
 
 def parse_date(value, field="activity_date"):

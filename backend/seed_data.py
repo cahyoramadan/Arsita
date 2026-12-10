@@ -12,8 +12,8 @@ Jenis dokumen:
 W, O = "wajib", "opsional"
 
 
-def item(name, desc="", kind=W):
-    return {"name": name, "description": desc, "kind": kind}
+def item(name, desc="", kind=W, fmt="pdf"):
+    return {"name": name, "description": desc, "kind": kind, "format": fmt}
 
 
 # ---------------------------------------------------------------- dokumen umum
@@ -98,7 +98,7 @@ CATEGORIES = [
                 KAK(), FORM(),
                 item("Undangan"),
                 item("Daftar Hadir"),
-                item("Notula"),
+                item("Notula", fmt="both"),
                 KOMITMEN(), PRESTASI(),
                 SSP_PPH22("Jika membeli konsumsi di warung/toko."
                           " Jika menggunakan jasa katering dengan penyajian dalam kemasan, ketentuan ini berlaku."),
