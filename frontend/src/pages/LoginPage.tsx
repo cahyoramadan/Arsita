@@ -104,8 +104,7 @@ export function LoginPage() {
           </ul>
         </div>
 
-        <div className="mx-auto mt-8 flex w-full max-w-lg items-center gap-2 text-xs text-white/80">
-          <span className="size-2 rounded-full bg-emerald-400" aria-hidden="true" />
+        <div className="mx-auto mt-8 w-full max-w-lg text-xs text-white/85">
           <span>Aplikasi internal · BPS Kota Bontang</span>
         </div>
       </section>
