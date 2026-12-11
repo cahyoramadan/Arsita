@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ChevronDown, ChevronRight, UserCog } from 'lucide-react';
+import { ChevronDown, ChevronRight, Eye, EyeOff, UserCog } from 'lucide-react';
 import { AnimateIcon } from '@animate-ui/react/icons';
 import { ClipboardList } from '@/components/animate-ui/icons/clipboard-list';
 import { Clock } from '@/components/animate-ui/icons/clock';
@@ -279,6 +279,9 @@ function EditProfileDialog({ open, onOpenChange }: { open: boolean; onOpenChange
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrent, setShowCurrent] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -288,6 +291,9 @@ function EditProfileDialog({ open, onOpenChange }: { open: boolean; onOpenChange
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setShowCurrent(false);
+      setShowNew(false);
+      setShowConfirm(false);
       setError('');
     }
   }, [open, user]);
@@ -342,34 +348,70 @@ function EditProfileDialog({ open, onOpenChange }: { open: boolean; onOpenChange
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="prof-cur-pass">Password saat ini</Label>
-            <Input
-              id="prof-cur-pass"
-              type="password"
-              autoComplete="current-password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-            />
+            <div className="relative">
+              <Input
+                id="prof-cur-pass"
+                type={showCurrent ? 'text' : 'password'}
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowCurrent((prev) => !prev)}
+                aria-label={showCurrent ? 'Sembunyikan password saat ini' : 'Tampilkan password saat ini'}
+                aria-pressed={showCurrent}
+                className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                {showCurrent ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+              </button>
+            </div>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="prof-new-pass">Password baru</Label>
-            <Input
-              id="prof-new-pass"
-              type="password"
-              autoComplete="new-password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
+            <div className="relative">
+              <Input
+                id="prof-new-pass"
+                type={showNew ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowNew((prev) => !prev)}
+                aria-label={showNew ? 'Sembunyikan password baru' : 'Tampilkan password baru'}
+                aria-pressed={showNew}
+                className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                {showNew ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+              </button>
+            </div>
             <p className="text-xs text-muted-foreground">Minimal 8 karakter.</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="prof-conf-pass">Konfirmasi password baru</Label>
-            <Input
-              id="prof-conf-pass"
-              type="password"
-              autoComplete="new-password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-            />
+            <div className="relative">
+              <Input
+                id="prof-conf-pass"
+                type={showConfirm ? 'text' : 'password'}
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="pr-10"
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirm((prev) => !prev)}
+                aria-label={showConfirm ? 'Sembunyikan konfirmasi password' : 'Tampilkan konfirmasi password'}
+                aria-pressed={showConfirm}
+                className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                {showConfirm ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+              </button>
+            </div>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

@@ -98,15 +98,14 @@ export function ActivityFormDialog({
   }
 
   const currentPicId = activity?.pic_user_id || activity?.pic_contact_id || activity?.pics?.[0]?.id;
+  const picChoices: PicContact[] =
+    isEdit && currentPicId && !pics.some((p) => p.id === currentPicId) && activity?.pics?.[0]
+      ? [{ id: currentPicId, full_name: activity.pics[0].name, is_active: true }, ...pics]
+      : pics;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        className="max-h-[90dvh] overflow-y-auto sm:max-w-xl"
-        onInteractOutside={(e) => {
-          if (!isEdit) e.preventDefault();
-        }}
-      >
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{isEdit ? 'Edit Kegiatan' : 'Tambah Kegiatan'}</DialogTitle>
           <DialogDescription>
@@ -170,7 +169,7 @@ export function ActivityFormDialog({
                   <SelectValue placeholder="Pilih PIC (Admin / PIC)" />
                 </SelectTrigger>
                 <SelectContent>
-                  {pics.map((pic) => {
+                  {picChoices.map((pic) => {
                     const disabled = !pic.is_active && pic.id !== currentPicId;
                     return (
                       <SelectItem key={pic.id} value={String(pic.id)} disabled={disabled}>

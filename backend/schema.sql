@@ -178,11 +178,17 @@ CREATE TABLE IF NOT EXISTS merged_results (
 
 CREATE TABLE IF NOT EXISTS upload_history (
   id                INTEGER PRIMARY KEY AUTOINCREMENT,
-  activity_id       INTEGER NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+  activity_id       INTEGER REFERENCES activities(id) ON DELETE SET NULL,
   checklist_item_id INTEGER REFERENCES checklist_items(id) ON DELETE SET NULL,
-  item_name         TEXT NOT NULL,        -- snapshot nama dokumen
-  action            TEXT NOT NULL,        -- upload | replace | delete | merge | condition
+  entity_type       TEXT NOT NULL DEFAULT 'activity',
+  activity_code     TEXT NOT NULL DEFAULT '',
+  activity_name     TEXT NOT NULL DEFAULT '',
+  subcategory_name  TEXT NOT NULL DEFAULT '',
+  category_name     TEXT NOT NULL DEFAULT '',
+  item_name         TEXT NOT NULL,        -- snapshot nama objek/dokumen
+  action            TEXT NOT NULL,
   file_name         TEXT,
+  detail            TEXT NOT NULL DEFAULT '',
   size_bytes        INTEGER,
   user_id           INTEGER REFERENCES users(id) ON DELETE SET NULL,
   username          TEXT,

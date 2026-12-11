@@ -122,6 +122,7 @@ def init_db(app):
             _migrate(conn)
         _seed(conn, cfg)
         _ensure_activity_pic_users(conn, postgres=postgres)
+        _ensure_audit_history_schema(conn, postgres=postgres)
         _backfill_storage_folders(conn)
         _backfill_document_catalog(conn)
         conn.commit()
@@ -442,6 +443,114 @@ def _ensure_activity_pic_users(conn, postgres=False):
     conn.execute(
         "INSERT INTO app_settings(key,value) VALUES ('role_model_version','4') "
         "ON CONFLICT(key) DO UPDATE SET value=excluded.value"
+    )
+
+
+def _ensure_audit_history_schema(conn, postgres=False):
+    """Ensure upload_history preserves logs permanently (ON DELETE SET NULL + object snapshots)."""
+    if postgres:
+        for sql in (
+            "ALTER TABLE upload_history ADD COLUMN IF NOT EXISTS entity_type TEXT NOT NULL DEFAULT 'activity'",
+            "ALTER TABLE upload_history ADD COLUMN IF NOT EXISTS activity_code TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE upload_history ADD COLUMN IF NOT EXISTS activity_name TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE upload_history ADD COLUMN IF NOT EXISTS subcategory_name TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE upload_history ADD COLUMN IF NOT EXISTS category_name TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE upload_history ADD COLUMN IF NOT EXISTS detail TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE upload_history ALTER COLUMN activity_id DROP NOT NULL",
+        ):
+            conn.execute(sql)
+        fks = conn.execute(
+            "SELECT c.conname, pg_get_constraintdef(c.oid) AS definition "
+            "FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid "
+            "JOIN pg_namespace n ON n.oid = t.relnamespace "
+            "WHERE t.relname = 'upload_history' AND n.nspname = current_schema() AND c.contype = 'f'"
+        ).fetchall()
+        needs_fk = True
+        for row in fks:
+            defn = row["definition"] or ""
+            if "activity_id" not in defn:
+                continue
+            if "ON DELETE SET NULL" in defn.upper():
+                needs_fk = False
+            else:
+                quoted = row["conname"].replace('"', '""')
+                conn.execute(f'ALTER TABLE upload_history DROP CONSTRAINT "{quoted}"')
+        if needs_fk:
+            conn.execute(
+                "ALTER TABLE upload_history ADD CONSTRAINT upload_history_activity_id_fkey "
+                "FOREIGN KEY (activity_id) REFERENCES activities(id) ON DELETE SET NULL"
+            )
+    else:
+        table_sql = conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='upload_history'"
+        ).fetchone()
+        raw_sql = (table_sql["sql"] or "") if table_sql else ""
+        cols = {row["name"] for row in conn.execute("PRAGMA table_info(upload_history)")}
+        needs_rebuild = (
+            "ON DELETE CASCADE" in raw_sql.upper()
+            or "activity_id" not in cols
+            or "entity_type" not in cols
+            or "detail" not in cols
+        )
+        if needs_rebuild:
+            conn.commit()
+            conn.execute("PRAGMA foreign_keys = OFF")
+            try:
+                conn.execute(
+                    "CREATE TABLE upload_history__new ("
+                    " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+                    " activity_id INTEGER REFERENCES activities(id) ON DELETE SET NULL,"
+                    " checklist_item_id INTEGER REFERENCES checklist_items(id) ON DELETE SET NULL,"
+                    " entity_type TEXT NOT NULL DEFAULT 'activity',"
+                    " activity_code TEXT NOT NULL DEFAULT '',"
+                    " activity_name TEXT NOT NULL DEFAULT '',"
+                    " subcategory_name TEXT NOT NULL DEFAULT '',"
+                    " category_name TEXT NOT NULL DEFAULT '',"
+                    " item_name TEXT NOT NULL,"
+                    " action TEXT NOT NULL,"
+                    " file_name TEXT,"
+                    " detail TEXT NOT NULL DEFAULT '',"
+                    " size_bytes INTEGER,"
+                    " user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,"
+                    " username TEXT,"
+                    " created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+                    ")"
+                )
+                et = "entity_type" if "entity_type" in cols else "'activity'"
+                ac = "activity_code" if "activity_code" in cols else "''"
+                an = "activity_name" if "activity_name" in cols else "''"
+                sn = "subcategory_name" if "subcategory_name" in cols else "''"
+                cn = "category_name" if "category_name" in cols else "''"
+                dt = "detail" if "detail" in cols else "''"
+                conn.execute(
+                    "INSERT INTO upload_history__new"
+                    " (id,activity_id,checklist_item_id,entity_type,activity_code,activity_name,"
+                    "  subcategory_name,category_name,item_name,action,file_name,detail,"
+                    "  size_bytes,user_id,username,created_at) "
+                    f"SELECT id,activity_id,checklist_item_id,{et},{ac},{an},{sn},{cn},"
+                    f" item_name,action,file_name,{dt},size_bytes,user_id,username,created_at "
+                    "FROM upload_history"
+                )
+                conn.execute("DROP TABLE upload_history")
+                conn.execute("ALTER TABLE upload_history__new RENAME TO upload_history")
+                conn.execute("CREATE INDEX IF NOT EXISTS idx_hist_act ON upload_history(activity_id, id DESC)")
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                conn.execute("PRAGMA foreign_keys = ON")
+
+    # Backfill activity snapshots for existing history rows so they survive future deletes.
+    conn.execute(
+        "UPDATE upload_history SET "
+        " activity_code=COALESCE((SELECT a.code FROM activities a WHERE a.id=upload_history.activity_id), ''), "
+        " activity_name=COALESCE((SELECT a.name FROM activities a WHERE a.id=upload_history.activity_id), ''), "
+        " subcategory_name=COALESCE((SELECT s.name FROM activities a JOIN subcategories s ON s.id=a.subcategory_id "
+        "  WHERE a.id=upload_history.activity_id), ''), "
+        " category_name=COALESCE((SELECT c.name FROM activities a JOIN subcategories s ON s.id=a.subcategory_id "
+        "  JOIN categories c ON c.id=s.category_id WHERE a.id=upload_history.activity_id), '') "
+        "WHERE activity_id IS NOT NULL AND activity_name=''"
     )
 
 

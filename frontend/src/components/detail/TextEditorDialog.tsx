@@ -293,10 +293,7 @@ export function TextEditorDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
-      <DialogContent
-        className="flex h-[92dvh] max-w-[96vw] flex-col gap-3 p-4 sm:max-w-5xl sm:p-5"
-        onInteractOutside={(e) => e.preventDefault()}
-      >
+      <DialogContent className="flex h-[92dvh] max-w-[96vw] flex-col gap-3 p-4 sm:max-w-5xl sm:p-5">
         <DialogHeader className="shrink-0">
           <DialogTitle>Editor Teks · {item.name}</DialogTitle>
           <DialogDescription>

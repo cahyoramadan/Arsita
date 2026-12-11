@@ -146,7 +146,8 @@ export interface ActivityDetail extends Activity {
 
 export interface HistoryEntry {
   id?: number;
-  activity_id?: number;
+  activity_id?: number | null;
+  entity_type?: string;
   activity_name?: string;
   activity_code?: string;
   subcategory_name?: string;
@@ -156,6 +157,7 @@ export interface HistoryEntry {
   action: string;
   username: string | null;
   file_name: string | null;
+  detail?: string;
   size_bytes: number | null;
   created_at: string;
 }

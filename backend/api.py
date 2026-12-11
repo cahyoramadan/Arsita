@@ -223,11 +223,13 @@ def update_my_profile():
     db.execute(
         "UPDATE users SET full_name=?, password_hash=?, updated_at=? WHERE id=?",
         (full_name, pw_hash, now_iso(), row["id"]))
-    db.commit()
     updated = db.execute(
         "SELECT u.*, r.name AS role_name, r.label AS role_label FROM users u JOIN roles r ON r.id=u.role_id "
         "WHERE u.id=?", (row["id"],)).fetchone()
     g.user = auth.user_dict(updated)
+    services.log_history(db, None, None, full_name, "user_update", g.user,
+                         entity_type="user", detail="Memperbarui profil sendiri")
+    db.commit()
     return jsonify({"user": g.user})
 
 
@@ -254,11 +256,21 @@ def login():
     session["uid"] = row["id"]
     token = csrf_token()
     g.pop("user", None)
-    return jsonify({"user": auth.user_dict(row), "csrf": token})
+    logged_in = auth.user_dict(row)
+    services.log_history(db, None, None, logged_in["full_name"], "login", logged_in,
+                         entity_type="auth", detail=f"@{logged_in['username']} · {logged_in['role_label']}")
+    db.commit()
+    return jsonify({"user": logged_in, "csrf": token})
 
 
 @bp.post("/logout")
 def logout():
+    u = auth.load_user()
+    if u:
+        db = get_db()
+        services.log_history(db, None, None, u["full_name"], "logout", u,
+                             entity_type="auth", detail=f"@{u['username']} · {u['role_label']}")
+        db.commit()
     session.clear()
     return jsonify({"ok": True, "csrf": csrf_token()})
 
@@ -300,8 +312,9 @@ def dashboard():
     complete = [a for a in allacts if a["progress"]["status"] == "lengkap"][:30]
     recent = []
     if can_view_history(g.user):
-        sql = ("SELECT h.*, a.name AS activity_name FROM upload_history h JOIN activities a ON a.id=h.activity_id "
-               "WHERE h.action IN ('create','update','upload','replace','reuse','delete') "
+        sql = ("SELECT h.*, COALESCE(a.name, h.activity_name, h.item_name) AS activity_name "
+               "FROM upload_history h LEFT JOIN activities a ON a.id=h.activity_id "
+               "WHERE h.action IN ('create','update','delete_activity','upload','replace','reuse','delete') "
                "ORDER BY h.id DESC LIMIT 10")
         recent = [{"id": h["id"], "action": h["action"], "item_name": h["item_name"], "file_name": h["file_name"],
                    "activity_id": h["activity_id"], "activity_name": h["activity_name"], "username": h["username"],
@@ -315,19 +328,31 @@ def dashboard():
 def list_activity_logs():
     db = get_db()
     action = (request.args.get("action") or "").strip()
-    valid_actions = ("create", "update", "upload", "replace", "reuse", "delete", "merge")
+    valid_actions = (
+        "create", "update", "delete_activity",
+        "upload", "replace", "reuse", "delete", "merge",
+        "user_create", "user_update", "user_delete",
+        "category_create", "category_update", "category_delete",
+        "subcategory_create", "subcategory_update", "subcategory_delete",
+        "catalog_create", "catalog_update", "catalog_delete",
+        "checklist_add", "checklist_remove",
+        "login", "logout",
+    )
     if action and action not in valid_actions:
         raise ApiError("Filter aksi log tidak valid.", 400)
-    limit = to_int(request.args.get("limit") or 500, "Batas")
-    limit = max(1, min(limit, 1000))
+    limit = to_int(request.args.get("limit") or 2000, "Batas")
+    limit = max(1, min(limit, 5000))
     sql = (
-        "SELECT h.id, h.activity_id, h.item_name, h.action, h.file_name, h.size_bytes, "
-        "h.username, h.created_at, a.code AS activity_code, a.name AS activity_name, "
-        "s.name AS subcategory_name, c.name AS category_name "
+        "SELECT h.id, h.activity_id, h.entity_type, h.item_name, h.action, h.file_name, h.detail, h.size_bytes, "
+        "h.username, h.created_at, "
+        "COALESCE(a.code, h.activity_code, '') AS activity_code, "
+        "COALESCE(a.name, h.activity_name, '') AS activity_name, "
+        "COALESCE(s.name, h.subcategory_name, '') AS subcategory_name, "
+        "COALESCE(c.name, h.category_name, '') AS category_name "
         "FROM upload_history h "
-        "JOIN activities a ON a.id=h.activity_id "
-        "JOIN subcategories s ON s.id=a.subcategory_id "
-        "JOIN categories c ON c.id=s.category_id WHERE 1=1"
+        "LEFT JOIN activities a ON a.id=h.activity_id "
+        "LEFT JOIN subcategories s ON s.id=a.subcategory_id "
+        "LEFT JOIN categories c ON c.id=s.category_id WHERE 1=1"
     )
     args = []
     if action:
@@ -336,7 +361,8 @@ def list_activity_logs():
     sql += " ORDER BY h.id DESC LIMIT ?"
     args.append(limit)
     rows = [dict(r) for r in db.execute(sql, args).fetchall()]
-    return jsonify({"logs": rows})
+    total = db.execute("SELECT COUNT(*) FROM upload_history").fetchone()[0]
+    return jsonify({"logs": rows, "total": total})
 
 
 @bp.get("/users")
@@ -377,9 +403,12 @@ def create_user():
     db = get_db()
     if db.execute("SELECT 1 FROM users WHERE lower(username)=lower(?)", (username,)).fetchone():
         raise ApiError("Username sudah digunakan.", 409, "username")
-    rid = db.execute("SELECT id FROM roles WHERE name=?", (role,)).fetchone()["id"]
+    role_row = db.execute("SELECT id, label FROM roles WHERE name=?", (role,)).fetchone()
+    rid = role_row["id"]
     uid = insert_id(db, "INSERT INTO users(username,password_hash,full_name,role_id) VALUES (?,?,?,?)",
                     (username, generate_password_hash(password), full_name, rid))
+    services.log_history(db, None, None, full_name, "user_create", g.user,
+                         entity_type="user", detail=f"@{username} · Peran {role_row['label']}")
     db.commit()
     return jsonify({"id": uid}), 201
 
@@ -418,9 +447,14 @@ def update_user(uid):
         if not isinstance(pw, str) or len(pw) < 8:
             raise ApiError("Password minimal 8 karakter.", 400, "password")
         pw_hash = generate_password_hash(pw)
-    rid = db.execute("SELECT id FROM roles WHERE name=?", (new_role,)).fetchone()["id"]
+    role_row = db.execute("SELECT id, label FROM roles WHERE name=?", (new_role,)).fetchone()
+    rid = role_row["id"]
     db.execute("UPDATE users SET full_name=?, role_id=?, is_active=?, password_hash=?, updated_at=? WHERE id=?",
                (full_name, rid, is_active, pw_hash, now_iso(), uid))
+    services.log_history(
+        db, None, None, full_name, "user_update", g.user, entity_type="user",
+        detail=f"@{u['username']} · Peran {role_row['label']} · {'Aktif' if is_active else 'Nonaktif'}",
+    )
     db.commit()
     return jsonify({"ok": True})
 
@@ -429,7 +463,8 @@ def update_user(uid):
 @admin_required
 def delete_user(uid):
     db = get_db()
-    u = row_or_404(db, "SELECT u.*, r.name AS role_name FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?",
+    u = row_or_404(db, "SELECT u.*, r.name AS role_name, r.label AS role_label "
+                       "FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?",
                    (uid,), "Pengguna tidak ditemukan.")
     if uid == g.user["id"]:
         raise ApiError("Anda tidak dapat menghapus akun sendiri.", 400)
@@ -445,19 +480,24 @@ def delete_user(uid):
         (u["full_name"] or u["username"], uid))
     db.execute("UPDATE activities SET assigned_operator_id=NULL WHERE assigned_operator_id=?", (uid,))
     db.execute("DELETE FROM users WHERE id=?", (uid,))
+    services.log_history(db, None, None, u["full_name"] or u["username"], "user_delete", g.user,
+                         entity_type="user", detail=f"@{u['username']} · Peran {u['role_label']}")
     db.commit()
     return jsonify({"ok": True})
 
 
 def _query_pic_options(db, active_only=False):
+    seed_admin = (current_app.config.get("SEED_ADMIN_USERNAME") or "admin").lower()
     sql = (
         "SELECT u.id, u.username, u.full_name, u.is_active, r.name AS role, r.label AS role_label "
-        "FROM users u JOIN roles r ON r.id=u.role_id WHERE r.name IN ('admin', 'pic')"
+        "FROM users u JOIN roles r ON r.id=u.role_id "
+        "WHERE r.name IN ('admin', 'pic') AND lower(u.username) != ?"
     )
+    args = [seed_admin]
     if active_only:
         sql += " AND u.is_active=1"
     sql += " ORDER BY CASE r.name WHEN 'admin' THEN 0 ELSE 1 END, lower(u.full_name), u.id"
-    return [dict(row) for row in db.execute(sql)]
+    return [dict(row) for row in db.execute(sql, args)]
 
 
 @bp.get("/pic-options")
@@ -519,6 +559,8 @@ def create_category():
                     (code, name, icon_key, pos))
     # Setiap kategori minimal punya satu subkategori bawaan agar dapat dipakai langsung.
     db.execute("INSERT INTO subcategories(category_id,name,position,is_default) VALUES (?,?,1,1)", (cid, name))
+    services.log_history(db, None, None, name, "category_create", g.user,
+                         entity_type="category", category_name=name, detail=f"Kode {code}" if code else "")
     db.commit()
     return jsonify({"id": cid}), 201
 
@@ -539,6 +581,8 @@ def update_category(cid):
                (name, code, icon_key, ts, cid))
     # subkategori bawaan mengikuti nama kategori
     db.execute("UPDATE subcategories SET name=?, updated_at=? WHERE category_id=? AND is_default=1", (name, ts, cid))
+    services.log_history(db, None, None, name, "category_update", g.user,
+                         entity_type="category", category_name=name, detail=f"Kode {code}" if code else "")
     db.commit()
     return jsonify({"ok": True})
 
@@ -547,13 +591,16 @@ def update_category(cid):
 @manager_required
 def delete_category(cid):
     db = get_db()
-    row_or_404(db, "SELECT 1 FROM categories WHERE id=?", (cid,), "Kategori tidak ditemukan.")
+    cat = row_or_404(db, "SELECT name, code FROM categories WHERE id=?", (cid,), "Kategori tidak ditemukan.")
     n = db.execute("SELECT COUNT(*) FROM activities a JOIN subcategories s ON s.id=a.subcategory_id "
                    "WHERE s.category_id=?", (cid,)).fetchone()[0]
     if n:
         raise ApiError(f"Kategori masih memiliki {n} kegiatan. Hapus kegiatan tersebut terlebih dahulu.", 409)
     db.execute("DELETE FROM categories WHERE id=?", (cid,))
     _renumber(db, "categories", None, None)
+    services.log_history(db, None, None, cat["name"], "category_delete", g.user,
+                         entity_type="category", category_name=cat["name"],
+                         detail=f"Kode {cat['code']}" if cat["code"] else "")
     db.commit()
     return jsonify({"ok": True})
 
@@ -572,7 +619,7 @@ def move_category(cid):
 def create_subcategory(cid):
     data = body()
     db = get_db()
-    row_or_404(db, "SELECT 1 FROM categories WHERE id=?", (cid,), "Kategori tidak ditemukan.")
+    cat = row_or_404(db, "SELECT name FROM categories WHERE id=?", (cid,), "Kategori tidak ditemukan.")
     name = text(data, "name", "Nama subkategori", 200)
     has_explicit = db.execute(
         "SELECT 1 FROM subcategories WHERE category_id=? AND is_default=0 LIMIT 1", (cid,)).fetchone()
@@ -589,6 +636,8 @@ def create_subcategory(cid):
     pos = db.execute("SELECT COALESCE(MAX(position),0) FROM subcategories WHERE category_id=?", (cid,)).fetchone()[0] + 1
     sid = insert_id(db, "INSERT INTO subcategories(category_id,name,position,is_default) VALUES (?,?,?,0)",
                     (cid, name, pos))
+    services.log_history(db, None, None, name, "subcategory_create", g.user,
+                         entity_type="subcategory", subcategory_name=name, category_name=cat["name"])
     db.commit()
     return jsonify({"id": sid}), 201
 
@@ -598,9 +647,12 @@ def create_subcategory(cid):
 def update_subcategory(sid):
     data = body()
     db = get_db()
-    row_or_404(db, "SELECT 1 FROM subcategories WHERE id=?", (sid,), "Subkategori tidak ditemukan.")
+    sub = row_or_404(db, "SELECT s.id, c.name AS cat_name FROM subcategories s JOIN categories c ON c.id=s.category_id WHERE s.id=?",
+                     (sid,), "Subkategori tidak ditemukan.")
     name = text(data, "name", "Nama subkategori", 200)
     db.execute("UPDATE subcategories SET name=?, updated_at=? WHERE id=?", (name, now_iso(), sid))
+    services.log_history(db, None, None, name, "subcategory_update", g.user,
+                         entity_type="subcategory", subcategory_name=name, category_name=sub["cat_name"])
     db.commit()
     return jsonify({"ok": True})
 
@@ -609,7 +661,8 @@ def update_subcategory(sid):
 @manager_required
 def delete_subcategory(sid):
     db = get_db()
-    s = row_or_404(db, "SELECT * FROM subcategories WHERE id=?", (sid,), "Subkategori tidak ditemukan.")
+    s = row_or_404(db, "SELECT s.*, c.name AS cat_name FROM subcategories s JOIN categories c ON c.id=s.category_id WHERE s.id=?",
+                   (sid,), "Subkategori tidak ditemukan.")
     n = db.execute("SELECT COUNT(*) FROM activities WHERE subcategory_id=?", (sid,)).fetchone()[0]
     if n:
         raise ApiError(f"Subkategori masih memiliki {n} kegiatan. Hapus kegiatan tersebut terlebih dahulu.", 409)
@@ -621,6 +674,8 @@ def delete_subcategory(sid):
         db.execute("INSERT INTO subcategories(category_id,name,position,is_default) VALUES (?,?,1,1)",
                    (s["category_id"], category["name"]))
     _renumber(db, "subcategories", "category_id", s["category_id"])
+    services.log_history(db, None, None, s["name"], "subcategory_delete", g.user,
+                         entity_type="subcategory", subcategory_name=s["name"], category_name=s["cat_name"])
     db.commit()
     return jsonify({"ok": True})
 
@@ -707,6 +762,8 @@ def _update_catalog_document(db, document_id, data, user):
     subcategories = db.execute(
         "SELECT DISTINCT subcategory_id FROM checklist_items WHERE catalog_document_id=?",
         (document_id,)).fetchall()
+    services.log_history(db, None, None, name, "catalog_update", user,
+                         entity_type="catalog", detail=f"{kind} · {document_format}")
     db.commit()
     for row in subcategories:
         _resync_subcategory(db, row["subcategory_id"], user)
@@ -731,6 +788,8 @@ def create_document_catalog_item():
     fields = _item_fields(body())
     db = get_db()
     document_id = _create_catalog_document(db, fields)
+    services.log_history(db, None, None, fields[0], "catalog_create", g.user,
+                         entity_type="catalog", detail=f"{fields[2]} · {fields[3]}")
     db.commit()
     current_app.logger.info("document_catalog.created user_id=%s document_id=%s", g.user["id"], document_id)
     return jsonify({"id": document_id}), 201
@@ -748,11 +807,12 @@ def update_document_catalog_item(document_id):
 @manager_required
 def delete_document_catalog_item(document_id):
     db = get_db()
-    row_or_404(db, "SELECT id FROM document_catalog WHERE id=?", (document_id,), "Dokumen katalog tidak ditemukan.")
+    doc = row_or_404(db, "SELECT id, name FROM document_catalog WHERE id=?", (document_id,), "Dokumen katalog tidak ditemukan.")
     if db.execute(
             "SELECT 1 FROM checklist_items WHERE catalog_document_id=? LIMIT 1", (document_id,)).fetchone():
         raise ApiError("Lepas dokumen dari semua checklist subkategori sebelum menghapusnya.", 409)
     db.execute("DELETE FROM document_catalog WHERE id=?", (document_id,))
+    services.log_history(db, None, None, doc["name"], "catalog_delete", g.user, entity_type="catalog")
     db.commit()
     current_app.logger.info("document_catalog.deleted user_id=%s document_id=%s", g.user["id"], document_id)
     return jsonify({"ok": True})
@@ -773,7 +833,8 @@ def get_checklist(sid):
 @manager_required
 def add_checklist_item(sid):
     db = get_db()
-    row_or_404(db, "SELECT 1 FROM subcategories WHERE id=?", (sid,), "Subkategori tidak ditemukan.")
+    sub = row_or_404(db, "SELECT s.name, c.name AS cat_name FROM subcategories s JOIN categories c ON c.id=s.category_id WHERE s.id=?",
+                     (sid,), "Subkategori tidak ditemukan.")
     data = body()
     if "document_id" in data:
         document_id = to_int(data["document_id"], "Dokumen")
@@ -798,6 +859,8 @@ def add_checklist_item(sid):
             "VALUES (?,?,?,?,?,?,?,?)",
         (sid, document_id, pos, document["name"], document["description"], document["kind"],
          document["format"], document["storage_folder"]))
+    services.log_history(db, None, iid, document["name"], "checklist_add", g.user,
+                         entity_type="checklist", subcategory_name=sub["name"], category_name=sub["cat_name"])
     db.commit()
     current_app.logger.info(
         "document_catalog.assigned user_id=%s document_id=%s subcategory_id=%s",
@@ -820,7 +883,10 @@ def update_checklist_item(iid):
 @manager_required
 def delete_checklist_item(iid):
     db = get_db()
-    it = row_or_404(db, "SELECT * FROM checklist_items WHERE id=?", (iid,), "Dokumen checklist tidak ditemukan.")
+    it = row_or_404(
+        db, "SELECT i.*, s.name AS sub_name, c.name AS cat_name FROM checklist_items i "
+            "JOIN subcategories s ON s.id=i.subcategory_id JOIN categories c ON c.id=s.category_id WHERE i.id=?",
+        (iid,), "Dokumen checklist tidak ditemukan.")
     if db.execute(
             "SELECT 1 FROM uploaded_documents WHERE checklist_item_id=? LIMIT 1", (iid,)).fetchone():
         raise ApiError(
@@ -828,6 +894,8 @@ def delete_checklist_item(iid):
             409)
     db.execute("DELETE FROM checklist_items WHERE id=?", (iid,))
     _renumber(db, "checklist_items", "subcategory_id", it["subcategory_id"])
+    services.log_history(db, None, None, it["name"], "checklist_remove", g.user,
+                         entity_type="checklist", subcategory_name=it["sub_name"], category_name=it["cat_name"])
     db.commit()
     current_app.logger.info(
         "document_catalog.unassigned user_id=%s document_id=%s subcategory_id=%s",
@@ -873,10 +941,11 @@ def _activity_fields(db, data, creating, current_pic_user_id=None):
     notes = text(data, "notes", "Keterangan tambahan", 2000, required=False)
     raw_pic = data.get("pic_user_id") if data.get("pic_user_id") is not None else data.get("pic_contact_id")
     pic_user_id = to_int(raw_pic, "PIC")
+    seed_admin = (current_app.config.get("SEED_ADMIN_USERNAME") or "admin").lower()
     if pic_user_id != current_pic_user_id and not db.execute(
             "SELECT 1 FROM users u JOIN roles r ON r.id=u.role_id "
-            "WHERE u.id=? AND u.is_active=1 AND r.name IN ('admin', 'pic')",
-            (pic_user_id,)).fetchone():
+            "WHERE u.id=? AND u.is_active=1 AND r.name IN ('admin', 'pic') AND lower(u.username) != ?",
+            (pic_user_id, seed_admin)).fetchone():
         raise ApiError("PIC yang dipilih harus akun Admin atau PIC yang aktif.", 400, "pic_user_id")
     sub = None
     if creating:
@@ -951,10 +1020,19 @@ def update_activity(aid):
 @manager_required
 def delete_activity(aid):
     db = get_db()
-    activity_for(db, aid)
+    act = activity_for(db, aid)
     keys = services.activity_storage_keys(db, aid)
     services.delete_storage_objects(keys)
     db.execute("DELETE FROM activities WHERE id=?", (aid,))
+    services.log_history(
+        db, None, None, act["name"], "delete_activity", g.user,
+        entity_type="activity",
+        activity_code=act["code"] or "",
+        activity_name=act["name"],
+        subcategory_name=act["sub_name"],
+        category_name=act["cat_name"],
+        detail=f"Kegiatan {act['code'] or aid} dihapus",
+    )
     db.commit()
     return jsonify({"ok": True})
 

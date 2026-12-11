@@ -146,11 +146,17 @@ CREATE TABLE IF NOT EXISTS merged_results (
 
 CREATE TABLE IF NOT EXISTS upload_history (
   id BIGSERIAL PRIMARY KEY,
-  activity_id BIGINT NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+  activity_id BIGINT REFERENCES activities(id) ON DELETE SET NULL,
   checklist_item_id BIGINT REFERENCES checklist_items(id) ON DELETE SET NULL,
+  entity_type TEXT NOT NULL DEFAULT 'activity',
+  activity_code TEXT NOT NULL DEFAULT '',
+  activity_name TEXT NOT NULL DEFAULT '',
+  subcategory_name TEXT NOT NULL DEFAULT '',
+  category_name TEXT NOT NULL DEFAULT '',
   item_name TEXT NOT NULL,
   action TEXT NOT NULL,
   file_name TEXT,
+  detail TEXT NOT NULL DEFAULT '',
   size_bytes BIGINT,
   user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
   username TEXT,

@@ -975,12 +975,30 @@ def checklist_for_activity(db, activity_id, subcategory_id, include_actor=True):
     return result
 
 
-def log_history(db, activity_id, item_id, item_name, action, user=None, file_name=None, size=None):
+def log_history(db, activity_id, item_id, item_name, action, user=None, file_name=None, size=None,
+                entity_type="activity", detail="", activity_code="", activity_name="",
+                subcategory_name="", category_name=""):
+    if activity_id is not None and not activity_name:
+        meta = db.execute(
+            "SELECT a.code, a.name, s.name AS sub_name, c.name AS cat_name "
+            "FROM activities a JOIN subcategories s ON s.id=a.subcategory_id "
+            "JOIN categories c ON c.id=s.category_id WHERE a.id=?",
+            (activity_id,),
+        ).fetchone()
+        if meta:
+            activity_code = activity_code or (meta["code"] or "")
+            activity_name = activity_name or (meta["name"] or "")
+            subcategory_name = subcategory_name or (meta["sub_name"] or "")
+            category_name = category_name or (meta["cat_name"] or "")
+    actor = (user["full_name"] or user["username"]) if user else "Sistem"
     db.execute(
-        "INSERT INTO upload_history(activity_id,checklist_item_id,item_name,action,file_name,size_bytes,user_id,username,created_at)"
-        " VALUES (?,?,?,?,?,?,?,?,?)",
-        (activity_id, item_id, item_name, action, file_name, size,
-         user["id"] if user else None, (user["full_name"] or user["username"]) if user else "Sistem", now_iso()))
+        "INSERT INTO upload_history("
+        "activity_id,checklist_item_id,entity_type,activity_code,activity_name,subcategory_name,category_name,"
+        "item_name,action,file_name,detail,size_bytes,user_id,username,created_at"
+        ") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (activity_id, item_id, entity_type, activity_code, activity_name, subcategory_name, category_name,
+         item_name, action, file_name, detail, size, user["id"] if user else None, actor, now_iso()),
+    )
 
 
 def _slug(text):

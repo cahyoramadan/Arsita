@@ -927,16 +927,26 @@ class FlowTest(unittest.TestCase):
         })
         self.assertEqual(bad_role.status_code, 400, bad_role.json)
 
-        # Operator memilih PIC: hanya akun Admin dan PIC yang muncul; akun Operator ditolak sebagai PIC
+        # Operator memilih PIC: hanya akun Admin (selain Administrator bawaan) dan PIC yang muncul
         operator = Client(self.app)
         self.assertEqual(operator.login("base_operator", "rahasia123").status_code, 200)
         pic_options = operator.req("get", "/api/pic-options?active=1").json["pics"]
         option_roles = {row["role"] for row in pic_options}
         option_ids = {row["id"] for row in pic_options}
+        option_usernames = {row["username"] for row in pic_options}
         self.assertEqual(option_roles, {"admin", "pic"})
         self.assertIn(pic_id, option_ids)
         self.assertIn(admin2_id, option_ids)
+        self.assertNotIn("admin", option_usernames)
         self.assertNotIn(self.default_operator_id, option_ids)
+
+        seed_admin_id = self.op.req("get", "/api/me").json["user"]["id"]
+        bad_seed_pic = operator.req("post", "/api/activities", json={
+            "name": "PIC Administrator Ditolak", "activity_date": "2026-11-23", "activity_end_date": "2026-11-23",
+            "location": "Bontang", "notes": "", "subcategory_id": self.konsumsi_sub(),
+            "pic_user_id": seed_admin_id,
+        })
+        self.assertEqual(bad_seed_pic.status_code, 400)
 
         bad_pic_act = operator.req("post", "/api/activities", json={
             "name": "PIC Operator Ditolak", "activity_date": "2026-11-23", "activity_end_date": "2026-11-23",
@@ -1640,6 +1650,27 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(only_upload.status_code, 200)
         self.assertTrue(all(row["action"] == "upload" for row in only_upload.json["logs"]))
         self.assertEqual(self.op.req("get", "/api/logs?action=tidak-valid").status_code, 400)
+
+        # Hapus kegiatan + buat/hapus kategori + logout -> semua tetap tercatat permanen
+        before_total = all_logs.json["total"]
+        self.assertEqual(self.op.req("delete", f"/api/activities/{aid}").status_code, 200)
+        cat_id = self.op.req("post", "/api/categories", json={"name": "Kategori Uji Log", "code": ""}).json["id"]
+        self.assertEqual(self.op.req("delete", f"/api/categories/{cat_id}").status_code, 200)
+        self.assertEqual(operator.req("post", "/api/logout").status_code, 200)
+
+        after_logs = self.op.req("get", "/api/logs").json
+        self.assertGreater(after_logs["total"], before_total)
+        after_actions = [row["action"] for row in after_logs["logs"]]
+        for expected in ("create", "upload", "delete_activity", "category_create", "category_delete",
+                         "user_create", "login", "logout"):
+            self.assertIn(expected, after_actions)
+        del_row = next(row for row in after_logs["logs"] if row["action"] == "delete_activity")
+        self.assertEqual(del_row["activity_name"], "Kegiatan Log")
+        self.assertEqual(del_row["username"], "Administrator")
+        self.assertTrue(del_row["created_at"])
+        # Log pembuatan kegiatan lama tetap tersimpan meski kegiatannya sudah dihapus
+        self.assertTrue(any(row["action"] == "create" and row["activity_name"] == "Kegiatan Log"
+                            for row in after_logs["logs"]))
 
     def test_operator_can_edit_own_profile_and_admin_cannot(self):
         # Admin tidak menggunakan Edit Profil mandiri

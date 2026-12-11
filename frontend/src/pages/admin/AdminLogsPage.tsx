@@ -25,13 +25,39 @@ import { EmptyState, LoadingState } from '@/components/common/StatusUI';
 import type { HistoryEntry } from '@/types/arsita';
 
 const ACTION_META: Record<string, { label: string; verb: string; cls: string }> = {
-  create: { label: 'Buat', verb: 'membuat kegiatan', cls: 'bg-[var(--status-green-bg)] text-[var(--status-green)]' },
-  update: { label: 'Edit', verb: 'mengubah kegiatan', cls: 'bg-[var(--status-orange-bg)] text-[var(--status-orange)]' },
-  upload: { label: 'Upload', verb: 'mengunggah dokumen', cls: 'bg-accent text-accent-foreground' },
-  replace: { label: 'Ganti', verb: 'mengganti dokumen', cls: 'bg-[var(--status-orange-bg)] text-[var(--status-orange)]' },
-  reuse: { label: 'Arsip', verb: 'mengambil dari arsip', cls: 'bg-accent text-accent-foreground' },
-  delete: { label: 'Hapus', verb: 'menghapus dokumen', cls: 'bg-[var(--status-red-bg)] text-[var(--status-red)]' },
-  merge: { label: 'Gabung', verb: 'membuat PDF gabungan', cls: 'bg-[var(--status-green-bg)] text-[var(--status-green)]' },
+  create: { label: 'Buat Kegiatan', verb: 'membuat kegiatan', cls: 'bg-[var(--status-green-bg)] text-[var(--status-green)]' },
+  update: { label: 'Edit Kegiatan', verb: 'mengubah kegiatan', cls: 'bg-[var(--status-orange-bg)] text-[var(--status-orange)]' },
+  delete_activity: { label: 'Hapus Kegiatan', verb: 'menghapus kegiatan', cls: 'bg-[var(--status-red-bg)] text-[var(--status-red)]' },
+  upload: { label: 'Upload Dokumen', verb: 'mengunggah dokumen', cls: 'bg-accent text-accent-foreground' },
+  replace: { label: 'Ganti Dokumen', verb: 'mengganti dokumen', cls: 'bg-[var(--status-orange-bg)] text-[var(--status-orange)]' },
+  reuse: { label: 'Ambil Arsip', verb: 'mengambil dari arsip', cls: 'bg-accent text-accent-foreground' },
+  delete: { label: 'Hapus Dokumen', verb: 'menghapus dokumen', cls: 'bg-[var(--status-red-bg)] text-[var(--status-red)]' },
+  merge: { label: 'Gabung PDF', verb: 'membuat PDF gabungan', cls: 'bg-[var(--status-green-bg)] text-[var(--status-green)]' },
+  user_create: { label: 'Tambah Akun', verb: 'menambahkan akun', cls: 'bg-[var(--status-green-bg)] text-[var(--status-green)]' },
+  user_update: { label: 'Edit Akun', verb: 'mengubah akun', cls: 'bg-[var(--status-orange-bg)] text-[var(--status-orange)]' },
+  user_delete: { label: 'Hapus Akun', verb: 'menghapus akun', cls: 'bg-[var(--status-red-bg)] text-[var(--status-red)]' },
+  category_create: { label: 'Tambah Kategori', verb: 'menambahkan kategori', cls: 'bg-[var(--status-green-bg)] text-[var(--status-green)]' },
+  category_update: { label: 'Edit Kategori', verb: 'mengubah kategori', cls: 'bg-[var(--status-orange-bg)] text-[var(--status-orange)]' },
+  category_delete: { label: 'Hapus Kategori', verb: 'menghapus kategori', cls: 'bg-[var(--status-red-bg)] text-[var(--status-red)]' },
+  subcategory_create: { label: 'Tambah Subkategori', verb: 'menambahkan subkategori', cls: 'bg-[var(--status-green-bg)] text-[var(--status-green)]' },
+  subcategory_update: { label: 'Edit Subkategori', verb: 'mengubah subkategori', cls: 'bg-[var(--status-orange-bg)] text-[var(--status-orange)]' },
+  subcategory_delete: { label: 'Hapus Subkategori', verb: 'menghapus subkategori', cls: 'bg-[var(--status-red-bg)] text-[var(--status-red)]' },
+  catalog_create: { label: 'Tambah Katalog', verb: 'menambahkan katalog dokumen', cls: 'bg-[var(--status-green-bg)] text-[var(--status-green)]' },
+  catalog_update: { label: 'Edit Katalog', verb: 'mengubah katalog dokumen', cls: 'bg-[var(--status-orange-bg)] text-[var(--status-orange)]' },
+  catalog_delete: { label: 'Hapus Katalog', verb: 'menghapus katalog dokumen', cls: 'bg-[var(--status-red-bg)] text-[var(--status-red)]' },
+  checklist_add: { label: 'Tambah Checklist', verb: 'menambahkan dokumen ke checklist', cls: 'bg-[var(--status-green-bg)] text-[var(--status-green)]' },
+  checklist_remove: { label: 'Hapus Checklist', verb: 'melepas dokumen dari checklist', cls: 'bg-[var(--status-red-bg)] text-[var(--status-red)]' },
+  login: { label: 'Masuk', verb: 'masuk ke sistem', cls: 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300' },
+  logout: { label: 'Keluar', verb: 'keluar dari sistem', cls: 'bg-muted text-muted-foreground' },
+};
+
+const ENTITY_LABEL: Record<string, string> = {
+  user: 'Manajemen Akun',
+  category: 'Kategori Belanja',
+  subcategory: 'Subkategori Belanja',
+  catalog: 'Katalog Dokumen',
+  checklist: 'Checklist Subkategori',
+  auth: 'Autentikasi',
 };
 
 const PAGE_SIZE = 30;
@@ -41,6 +67,7 @@ export function AdminLogsPage() {
   const { toast } = useToast();
 
   const [logs, setLogs] = useState<HistoryEntry[]>([]);
+  const [totalLogs, setTotalLogs] = useState(0);
   const [loading, setLoading] = useState(true);
 
   const [q, setQ] = useState('');
@@ -53,8 +80,9 @@ export function AdminLogsPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await api.get<{ logs: HistoryEntry[] }>('/api/logs');
+      const res = await api.get<{ logs: HistoryEntry[]; total?: number }>('/api/logs');
       setLogs(res.logs || []);
+      setTotalLogs(res.total ?? (res.logs || []).length);
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Gagal memuat log aktivitas.', 'err');
     } finally {
@@ -85,6 +113,7 @@ export function AdminLogsPage() {
           row.username,
           row.item_name,
           row.file_name,
+          row.detail,
           row.activity_name,
           row.activity_code,
           row.category_name,
@@ -119,12 +148,12 @@ export function AdminLogsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Log Aktivitas</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Pantau seluruh riwayat pembuatan kegiatan, perubahan, unggahan, dan pengambilan arsip (khusus Admin).
+            Catatan permanen seluruh aktivitas sistem (kegiatan, dokumen, kategori, akun, dan akses) beserta waktu dan pelakunya.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="outline">
-            {hasFilter ? `${filtered.length} dari ${logs.length} log` : `${logs.length} log`}
+            {hasFilter ? `${filtered.length} dari ${totalLogs} log` : `${totalLogs} log tercatat`}
           </Badge>
           <AnimateIcon animateOnHover asChild>
             <Button type="button" variant="secondary" onClick={() => void load()}>
@@ -272,11 +301,11 @@ export function AdminLogsPage() {
               <Table className="min-w-[840px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[165px]">Waktu</TableHead>
-                    <TableHead className="w-[100px]">Aksi</TableHead>
-                    <TableHead className="w-[140px]">Pelaku</TableHead>
-                    <TableHead className="min-w-[220px]">Kegiatan</TableHead>
-                    <TableHead className="min-w-[240px]">Dokumen & Keterangan</TableHead>
+                    <TableHead className="w-[170px]">Waktu</TableHead>
+                    <TableHead className="w-[140px]">Aksi</TableHead>
+                    <TableHead className="w-[150px]">Pelaku</TableHead>
+                    <TableHead className="min-w-[220px]">Objek / Kegiatan</TableHead>
+                    <TableHead className="min-w-[240px]">Rincian</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -286,8 +315,12 @@ export function AdminLogsPage() {
                       verb: row.action,
                       cls: 'bg-muted text-muted-foreground',
                     };
+                    const subInfo = [row.activity_code, row.category_name, row.subcategory_name]
+                      .filter(Boolean)
+                      .join(' · ');
+                    const isActivityLog = Boolean(row.activity_id || row.activity_name);
                     return (
-                      <TableRow key={`${row.created_at}-${idx}`} className="cv-row">
+                      <TableRow key={row.id ?? `${row.created_at}-${idx}`} className="cv-row">
                         <TableCell className="whitespace-nowrap">
                           <div className="text-xs font-medium">{fmtDateTime(row.created_at)}</div>
                           <div className="text-[11px] text-muted-foreground">{timeAgo(row.created_at)}</div>
@@ -298,7 +331,7 @@ export function AdminLogsPage() {
                         <TableCell className="whitespace-nowrap font-semibold">
                           {row.username || 'Sistem'}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="whitespace-normal">
                           {row.activity_id ? (
                             <Link
                               to={`/kegiatan/${row.activity_id}`}
@@ -306,17 +339,25 @@ export function AdminLogsPage() {
                             >
                               {row.activity_name}
                             </Link>
+                          ) : isActivityLog ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="font-semibold text-foreground">{row.activity_name}</span>
+                              <span className="text-[11px] text-muted-foreground">(Dihapus)</span>
+                            </div>
                           ) : (
-                            <span className="font-semibold">{row.activity_name}</span>
+                            <span className="font-semibold text-foreground">
+                              {ENTITY_LABEL[row.entity_type || ''] || row.category_name || 'Sistem'}
+                            </span>
                           )}
-                          <div className="text-xs text-muted-foreground">
-                            {row.activity_code || ''} · {row.subcategory_name}
-                          </div>
+                          {subInfo && <div className="text-xs text-muted-foreground">{subInfo}</div>}
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="whitespace-normal">
                           <div className="text-sm">
                             {meta.verb}: <strong>{row.item_name}</strong>
                           </div>
+                          {row.detail && (
+                            <div className="text-xs text-muted-foreground">{row.detail}</div>
+                          )}
                           {row.file_name && (
                             <div className="text-xs text-muted-foreground">
                               {row.file_name}

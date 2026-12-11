@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Pencil, Users } from 'lucide-react';
+import { Eye, EyeOff, Pencil, Users } from 'lucide-react';
 import { AnimateIcon } from '@animate-ui/react/icons';
 import { Plus } from '@/components/animate-ui/icons/plus';
 import { Trash2 } from '@/components/animate-ui/icons/trash-2';
@@ -64,6 +64,7 @@ export function AdminUsersPage() {
   const [fullName, setFullName] = useState('');
   const [role, setRole] = useState<UserRole>('operator');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [userActive, setUserActive] = useState(true);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -108,6 +109,7 @@ export function AdminUsersPage() {
     setFullName(u?.full_name || '');
     setRole(u?.role || 'operator');
     setPassword('');
+    setShowPassword(false);
     setUserActive(u ? Boolean(u.is_active) : true);
     setFormError('');
     setFormOpen(true);
@@ -343,15 +345,31 @@ export function AdminUsersPage() {
               <Label htmlFor="user-password">
                 {editingUser ? 'Password baru (kosongkan jika tidak diubah)' : 'Password'}
               </Label>
-              <Input
-                id="user-password"
-                type="password"
-                minLength={8}
-                required={!editingUser}
-                placeholder="Minimal 8 karakter"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
+              <div className="relative">
+                <Input
+                  id="user-password"
+                  type={showPassword ? 'text' : 'password'}
+                  minLength={8}
+                  required={!editingUser}
+                  placeholder="Minimal 8 karakter"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                  aria-pressed={showPassword}
+                  className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                >
+                  {showPassword ? (
+                    <EyeOff className="size-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="size-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
             </div>
             {editingUser && !isEditingSelf && (
               <label className="flex items-center gap-2.5 text-sm">
