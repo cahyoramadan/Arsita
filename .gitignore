@@ -9,3 +9,6 @@ data/secret.key
 __pycache__/
 *.py[cod]
 *.egg-info/
+
+# Frontend React source dependencies
+frontend-src/node_modules/

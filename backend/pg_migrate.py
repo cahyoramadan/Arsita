@@ -84,39 +84,26 @@ def _legacy_mappings(source, mapping):
             continue
 
         pic_error_count = len(errors)
-        pic_id = _value(activity, "pic_contact_id") if "pic_contact_id" in activity_columns else None
-        if override.get("pic_contact_id") is not None:
+        pic_user_id = _value(activity, "pic_user_id") if "pic_user_id" in activity_columns else None
+        if override.get("pic_user_id") is not None:
             try:
-                pic_id = int(override["pic_contact_id"])
+                pic_user_id = int(override["pic_user_id"])
             except (TypeError, ValueError):
-                errors.append(f"{activity['code'] or activity_id}: pic_contact_id must be an integer")
+                errors.append(f"{activity['code'] or activity_id}: pic_user_id must be an integer")
                 continue
-        if not pic_id:
-            selected_pic_user = override.get("pic_user_id")
+        if not pic_user_id:
             candidates = activity_pics.get(activity_id, [])
-            if selected_pic_user is not None:
-                try:
-                    selected_pic_user = int(selected_pic_user)
-                except (TypeError, ValueError):
-                    errors.append(f"{activity['code'] or activity_id}: pic_user_id must be an integer")
-                    continue
-                if selected_pic_user not in candidates:
-                    errors.append(f"{activity['code'] or activity_id}: pic_user_id is not assigned to the activity")
-                    continue
-                pic_id = legacy_pic_ids.get(selected_pic_user)
-            elif len(candidates) == 1:
-                pic_id = legacy_pic_ids.get(candidates[0])
-            elif "pic_name" in override and isinstance(override["pic_name"], str) and override["pic_name"].strip():
-                pic_id = next_contact_id
-                pic_contacts.append({
-                    "id": next_contact_id, "full_name": override["pic_name"].strip(), "is_active": 1,
-                    "created_by": None, "created_at": None, "updated_at": None,
-                })
-                next_contact_id += 1
+            if len(candidates) == 1:
+                pic_user_id = candidates[0]
             else:
-                errors.append(f"{activity['code'] or activity_id}: select one PIC using pic_user_id or pic_name")
-            if not pic_id and len(errors) == pic_error_count:
-                errors.append(f"{activity['code'] or activity_id}: PIC mapping does not resolve to a contact")
+                admin_ids = [uid for uid, rname in user_roles.items() if rname == "admin"]
+                if admin_ids:
+                    pic_user_id = admin_ids[0]
+                else:
+                    errors.append(f"{activity['code'] or activity_id}: select one PIC using pic_user_id")
+        if pic_user_id is not None and user_roles.get(pic_user_id) not in ("admin", "pic"):
+            errors.append(f"{activity['code'] or activity_id}: assigned PIC account is not valid")
+        pic_id = pic_user_id
 
         operator_id = _value(activity, "assigned_operator_id") if "assigned_operator_id" in activity_columns else None
         if override.get("operator_id") is not None:
@@ -134,9 +121,7 @@ def _legacy_mappings(source, mapping):
                 operator_id = None
         if operator_id is not None and user_roles.get(operator_id) not in ("operator", "user"):
             errors.append(f"{activity['code'] or activity_id}: assigned Operator account is not valid")
-        if pic_id and pic_id not in {contact["id"] for contact in pic_contacts}:
-            errors.append(f"{activity['code'] or activity_id}: assigned PIC contact does not exist")
-        if pic_id:
+        if pic_id and len(errors) == pic_error_count:
             mapped_activities.append((activity, pic_id, operator_id))
 
     if errors:
@@ -177,14 +162,14 @@ def migrate(sqlite_path, postgres_url, mapping_path=None):
         if not admins:
             raise ValueError("Source database has no Admin account to preserve; migration stopped.")
 
-        destination.execute("INSERT INTO roles(name,label) VALUES ('admin','Admin') ON CONFLICT(name) DO NOTHING")
-        destination.execute(
-            "INSERT INTO roles(name,label) VALUES ('operator','Operator') ON CONFLICT(name) DO NOTHING")
+        for rname, rlabel in (("admin", "Admin"), ("pic", "PIC"), ("operator", "Operator")):
+            destination.execute(
+                "INSERT INTO roles(name,label) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET label=excluded.label",
+                (rname, rlabel),
+            )
         role_ids = {row["name"]: row["id"] for row in destination.execute("SELECT id,name FROM roles")}
         for user in users:
             old_role = user_roles.get(user["id"])
-            if old_role == "pic":
-                continue
             role_name = "operator" if old_role == "user" else old_role
             if role_name not in role_ids:
                 raise ValueError(f"Unsupported role {old_role!r} for SQLite user ID {user['id']}.")
@@ -242,13 +227,13 @@ def migrate(sqlite_path, postgres_url, mapping_path=None):
                 "updated_at": _timestamp(row, "updated_at"),
             })
 
-        for activity, pic_id, operator_id in activities:
+        for activity, pic_user_id, operator_id in activities:
             creator = _value(activity, "created_by")
-            if user_roles.get(creator) not in ("admin", "operator", "user"):
+            if user_roles.get(creator) not in ("admin", "pic", "operator", "user"):
                 creator = None
             _insert(destination, "activities", {
                 "id": activity["id"], "code": _value(activity, "code"), "subcategory_id": activity["subcategory_id"],
-                "assigned_operator_id": operator_id, "pic_contact_id": pic_id, "name": activity["name"],
+                "assigned_operator_id": operator_id, "pic_user_id": pic_user_id, "name": activity["name"],
                 "activity_date": activity["activity_date"],
                 "activity_end_date": _value(activity, "activity_end_date") or activity["activity_date"],
                 "location": _value(activity, "location", ""), "notes": _value(activity, "notes", ""),
@@ -259,11 +244,7 @@ def migrate(sqlite_path, postgres_url, mapping_path=None):
         for row in _rows(source, "uploaded_documents"):
             uploaded_by = _value(row, "uploaded_by")
             uploaded_name = _value(row, "uploaded_by_name", "")
-            if user_roles.get(uploaded_by) == "pic":
-                uploaded_name = uploaded_name or next(
-                    (user["full_name"] for user in users if user["id"] == uploaded_by), "")
-                uploaded_by = None
-            elif user_roles.get(uploaded_by) not in ("admin", "operator", "user"):
+            if user_roles.get(uploaded_by) not in ("admin", "pic", "operator", "user"):
                 uploaded_by = None
             _insert(destination, "uploaded_documents", {
                 "id": row["id"], "activity_id": row["activity_id"],
@@ -294,12 +275,12 @@ def migrate(sqlite_path, postgres_url, mapping_path=None):
                 if "updated_at" in values:
                     values["updated_at"] = _timestamp(row, "updated_at")
                 user_key = "user_id" if table == "upload_history" else "uploaded_by"
-                if user_roles.get(values.get(user_key)) not in ("admin", "operator", "user"):
+                if user_roles.get(values.get(user_key)) not in ("admin", "pic", "operator", "user"):
                     values[user_key] = None
                 _insert(destination, table, values)
 
         destination.execute(
-            "INSERT INTO app_settings(key,value) VALUES ('role_model_version','3') "
+            "INSERT INTO app_settings(key,value) VALUES ('role_model_version','4') "
             "ON CONFLICT(key) DO UPDATE SET value=excluded.value")
         for table in SEQUENCE_TABLES:
             destination.execute(

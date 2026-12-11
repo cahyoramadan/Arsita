@@ -121,6 +121,7 @@ def init_db(app):
         else:
             _migrate(conn)
         _seed(conn, cfg)
+        _ensure_activity_pic_users(conn, postgres=postgres)
         _backfill_storage_folders(conn)
         _backfill_document_catalog(conn)
         conn.commit()
@@ -132,7 +133,8 @@ def _migrate_postgres(conn):
     for sql in (
         "ALTER TABLE activities ADD COLUMN IF NOT EXISTS activity_end_date TEXT NOT NULL DEFAULT ''",
         "ALTER TABLE activities ADD COLUMN IF NOT EXISTS assigned_operator_id BIGINT REFERENCES users(id) ON DELETE SET NULL",
-        "ALTER TABLE activities ADD COLUMN IF NOT EXISTS pic_contact_id BIGINT REFERENCES pic_contacts(id) ON DELETE RESTRICT",
+        "ALTER TABLE activities ADD COLUMN IF NOT EXISTS pic_contact_id BIGINT REFERENCES pic_contacts(id) ON DELETE SET NULL",
+        "ALTER TABLE activities ADD COLUMN IF NOT EXISTS pic_user_id BIGINT REFERENCES users(id) ON DELETE RESTRICT",
         "ALTER TABLE categories ADD COLUMN IF NOT EXISTS icon_key TEXT",
         "ALTER TABLE checklist_items ADD COLUMN IF NOT EXISTS format TEXT NOT NULL DEFAULT 'pdf'",
         "ALTER TABLE checklist_items ADD COLUMN IF NOT EXISTS storage_folder TEXT NOT NULL DEFAULT ''",
@@ -148,39 +150,28 @@ def _migrate_postgres(conn):
     ):
         conn.execute(sql)
     _ensure_postgres_format_checks(conn)
+    _ensure_postgres_role_checks(conn)
     conn.execute(
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_items_sub_catalog "
         "ON checklist_items(subcategory_id, catalog_document_id)"
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_activities_operator ON activities(assigned_operator_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_activities_pic ON activities(pic_contact_id)")
-    unassigned = conn.execute(
-        "SELECT id, code FROM activities WHERE pic_contact_id IS NULL LIMIT 20"
-    ).fetchall()
-    if unassigned:
-        labels = ", ".join(row["code"] or str(row["id"]) for row in unassigned)
-        raise RuntimeError(
-            "PostgreSQL activities need one PIC contact before startup: " + labels
-        )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_activities_pic_user ON activities(pic_user_id)")
     conn.execute("ALTER TABLE activities ALTER COLUMN assigned_operator_id DROP NOT NULL")
-    conn.execute("ALTER TABLE activities ALTER COLUMN pic_contact_id SET NOT NULL")
+    conn.execute("ALTER TABLE activities ALTER COLUMN pic_contact_id DROP NOT NULL")
     conn.execute(
         "UPDATE activities SET activity_end_date=activity_date "
         "WHERE activity_end_date IS NULL OR activity_end_date=''"
     )
-    conn.execute(
-        "INSERT INTO roles(name,label) VALUES ('admin','Admin') ON CONFLICT(name) DO NOTHING"
-    )
-    conn.execute(
-        "INSERT INTO roles(name,label) VALUES ('operator','Operator') ON CONFLICT(name) DO NOTHING"
-    )
+    for name, label in (("admin", "Admin"), ("pic", "PIC"), ("operator", "Operator")):
+        conn.execute(
+            "INSERT INTO roles(name,label) VALUES (?,?) ON CONFLICT(name) DO UPDATE SET label=excluded.label",
+            (name, label),
+        )
     conn.execute(
         "INSERT INTO app_settings(key,value) VALUES ('max_upload_mb',?) ON CONFLICT(key) DO NOTHING",
         ("10",),
-    )
-    conn.execute(
-        "INSERT INTO app_settings(key,value) VALUES ('role_model_version','3') "
-        "ON CONFLICT(key) DO UPDATE SET value=excluded.value"
     )
 
 
@@ -194,7 +185,7 @@ def _migrate(conn):
     pic_assignments = {}
     legacy_pic_ids = {}
 
-    if not role_model or role_model["value"] != "3":
+    if not role_model or role_model["value"] not in ("3", "4"):
         if "activity_pics" in tables:
             for row in conn.execute(
                     "SELECT ap.activity_id, ap.user_id FROM activity_pics ap"):
@@ -211,13 +202,20 @@ def _migrate(conn):
         errors = []
         for activity in conn.execute("SELECT id, code FROM activities"):
             aid = activity["id"]
-            existing_pic = None
-            if "pic_contact_id" in activity_columns:
+            existing_pic_user = None
+            if "pic_user_id" in activity_columns:
+                existing_pic_user = conn.execute(
+                    "SELECT pic_user_id FROM activities WHERE id=?", (aid,)).fetchone()[0]
+            if existing_pic_user and not conn.execute(
+                    "SELECT 1 FROM users WHERE id=?", (existing_pic_user,)).fetchone():
+                errors.append(f"{activity['code'] or aid}: PIC account reference is invalid")
+            existing_pic = existing_pic_user
+            if not existing_pic and "pic_contact_id" in activity_columns:
                 existing_pic = conn.execute(
                     "SELECT pic_contact_id FROM activities WHERE id=?", (aid,)).fetchone()[0]
-            if existing_pic and not conn.execute(
-                    "SELECT 1 FROM pic_contacts WHERE id=?", (existing_pic,)).fetchone():
-                errors.append(f"{activity['code'] or aid}: PIC contact reference is invalid")
+                if existing_pic and not conn.execute(
+                        "SELECT 1 FROM pic_contacts WHERE id=?", (existing_pic,)).fetchone():
+                    errors.append(f"{activity['code'] or aid}: PIC contact reference is invalid")
             if not existing_pic:
                 pic_ids = pic_assignments.get(aid, [])
                 if len(pic_ids) != 1:
@@ -226,7 +224,7 @@ def _migrate(conn):
                     pic_user = conn.execute(
                         "SELECT u.id, u.full_name, r.name AS role_name FROM users u "
                         "JOIN roles r ON r.id=u.role_id WHERE u.id=?", (pic_ids[0],)).fetchone()
-                    if not pic_user or pic_user["role_name"] != "pic":
+                    if not pic_user or pic_user["role_name"] not in ("admin", "pic"):
                         errors.append(f"{activity['code'] or aid}: PIC lama tidak valid")
                     else:
                         legacy_pic_ids[pic_user["id"]] = pic_user["full_name"]
@@ -266,7 +264,7 @@ def _migrate(conn):
                 conn.execute("DELETE FROM roles WHERE id=?", (old_user["id"],))
             else:
                 conn.execute("UPDATE roles SET name='operator', label='Operator' WHERE id=?", (old_user["id"],))
-        for name, label in (("admin", "Admin"), ("operator", "Operator")):
+        for name, label in (("admin", "Admin"), ("pic", "PIC"), ("operator", "Operator")):
             conn.execute(
                 "INSERT INTO roles(name,label) VALUES (?,?) ON CONFLICT(name) DO NOTHING", (name, label))
             conn.execute("UPDATE roles SET label=? WHERE name=?", (label, name))
@@ -278,46 +276,36 @@ def _migrate(conn):
             conn.execute("ALTER TABLE activities ADD COLUMN assigned_operator_id INTEGER REFERENCES users(id)")
         if "pic_contact_id" not in activity_columns:
             conn.execute("ALTER TABLE activities ADD COLUMN pic_contact_id INTEGER REFERENCES pic_contacts(id)")
+        if "pic_user_id" not in activity_columns:
+            conn.execute("ALTER TABLE activities ADD COLUMN pic_user_id INTEGER REFERENCES users(id) ON DELETE RESTRICT")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_activities_operator ON activities(assigned_operator_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_activities_pic ON activities(pic_contact_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_activities_pic_user ON activities(pic_user_id)")
 
-        contact_ids = {}
-        for uid, full_name in legacy_pic_ids.items():
-            contact_ids[uid] = insert_id(
-                conn, "INSERT INTO pic_contacts(full_name) VALUES (?)", (full_name,))
         for activity in conn.execute("SELECT id, code FROM activities").fetchall():
             aid = activity["id"]
-            existing_pic = None
-            if "pic_contact_id" in activity_columns:
-                existing_pic = conn.execute(
-                    "SELECT pic_contact_id FROM activities WHERE id=?", (aid,)).fetchone()[0]
-            if not existing_pic:
-                old_pic_id = pic_assignments[aid][0]
-                conn.execute("UPDATE activities SET pic_contact_id=? WHERE id=?",
-                             (contact_ids[old_pic_id], aid))
-            conn.execute("UPDATE activities SET assigned_operator_id=? WHERE id=?",
-                         (assignments[aid][0], aid))
+            if aid in pic_assignments and pic_assignments[aid]:
+                conn.execute("UPDATE activities SET pic_user_id=? WHERE id=? AND pic_user_id IS NULL",
+                             (pic_assignments[aid][0], aid))
+            if aid in assignments and assignments[aid]:
+                conn.execute("UPDATE activities SET assigned_operator_id=? WHERE id=?",
+                             (assignments[aid][0], aid))
 
         document_columns = {row["name"] for row in conn.execute("PRAGMA table_info(uploaded_documents)")}
         if "uploaded_by_name" not in document_columns:
             conn.execute("ALTER TABLE uploaded_documents ADD COLUMN uploaded_by_name TEXT NOT NULL DEFAULT ''")
-        pic_role = conn.execute("SELECT id FROM roles WHERE name='pic'").fetchone()
-        if pic_role:
-            conn.execute(
-                "UPDATE uploaded_documents SET uploaded_by_name=(SELECT full_name FROM users "
-                "WHERE users.id=uploaded_documents.uploaded_by) WHERE uploaded_by IN "
-                "(SELECT id FROM users WHERE role_id=?) AND uploaded_by_name=''",
-                (pic_role["id"],))
-            conn.execute("DELETE FROM users WHERE role_id=?", (pic_role["id"],))
-            conn.execute("DELETE FROM roles WHERE id=?", (pic_role["id"],))
         if "activity_users" in tables:
             conn.execute("DELETE FROM activity_users")
         if "activity_pics" in tables:
             conn.execute("DELETE FROM activity_pics")
-        conn.execute(
-            "INSERT INTO app_settings(key,value) VALUES ('role_model_version','3') "
-            "ON CONFLICT(key) DO UPDATE SET value=excluded.value"
-        )
+
+    for name, label in (("admin", "Admin"), ("pic", "PIC"), ("operator", "Operator")):
+        conn.execute("INSERT INTO roles(name,label) VALUES (?,?) ON CONFLICT(name) DO NOTHING", (name, label))
+        conn.execute("UPDATE roles SET label=? WHERE name=?", (label, name))
+    activity_columns = {row["name"] for row in conn.execute("PRAGMA table_info(activities)")}
+    if "pic_user_id" not in activity_columns:
+        conn.execute("ALTER TABLE activities ADD COLUMN pic_user_id INTEGER REFERENCES users(id) ON DELETE RESTRICT")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_activities_pic_user ON activities(pic_user_id)")
 
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(activities)")}
     if "activity_end_date" not in columns:
@@ -384,25 +372,76 @@ def _migrate(conn):
             (description, "opsional" if item["kind"] == "kondisional" else item["kind"], item["id"]))
     conn.execute("DELETE FROM activity_conditions")
     conn.execute("DELETE FROM conditions")
+
+
+def _ensure_postgres_role_checks(conn):
+    """Expand roles.name CHECK constraint on existing PostgreSQL databases to include pic."""
+    rows = conn.execute(
+        "SELECT c.conname, pg_get_constraintdef(c.oid) AS definition "
+        "FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid "
+        "JOIN pg_namespace n ON n.oid = t.relnamespace "
+        "WHERE t.relname = 'roles' AND n.nspname = current_schema() AND c.contype = 'c'"
+    ).fetchall()
+    has_pic = False
+    for row in rows:
+        definition = row["definition"] or ""
+        if "name" not in definition:
+            continue
+        if "'pic'" in definition:
+            has_pic = True
+        else:
+            quoted = row["conname"].replace('"', '""')
+            conn.execute(f'ALTER TABLE roles DROP CONSTRAINT "{quoted}"')
+    if not has_pic:
+        conn.execute(
+            "ALTER TABLE roles ADD CONSTRAINT roles_name_check "
+            "CHECK (name IN ('admin', 'pic', 'operator'))"
+        )
+
+
+def _ensure_activity_pic_users(conn, postgres=False):
+    """Map legacy activities without pic_user_id to the primary Admin account and enforce NOT NULL."""
+    missing = conn.execute("SELECT 1 FROM activities WHERE pic_user_id IS NULL LIMIT 1").fetchone()
+    if missing:
+        fallback_admin = conn.execute(
+            "SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id "
+            "WHERE r.name='admin' ORDER BY u.is_active DESC, u.id LIMIT 1"
+        ).fetchone()
+        if not fallback_admin:
+            raise RuntimeError("Akun Admin tidak ditemukan untuk migrasi PIC kegiatan lama.")
+        conn.execute(
+            "UPDATE activities SET pic_user_id=? WHERE pic_user_id IS NULL",
+            (fallback_admin["id"],),
+        )
+
     invalid_assignments = conn.execute(
         "SELECT a.id, a.code FROM activities a "
-        "LEFT JOIN pic_contacts p ON p.id=a.pic_contact_id "
-        "WHERE p.id IS NULL LIMIT 20"
+        "LEFT JOIN users u ON u.id=a.pic_user_id "
+        "WHERE u.id IS NULL LIMIT 20"
     ).fetchall()
     if invalid_assignments:
         labels = ", ".join(row["code"] or str(row["id"]) for row in invalid_assignments)
-        raise RuntimeError("Activities must have one valid PIC assignment: " + labels)
-    conn.executescript(
-        "DROP TRIGGER IF EXISTS activities_assignment_insert;"
-        "DROP TRIGGER IF EXISTS activities_assignment_update;"
-        "CREATE TRIGGER activities_assignment_insert "
-        "BEFORE INSERT ON activities "
-        "WHEN NEW.pic_contact_id IS NULL "
-        "BEGIN SELECT RAISE(ABORT, 'activities require one PIC'); END;"
-        "CREATE TRIGGER activities_assignment_update "
-        "BEFORE UPDATE OF pic_contact_id ON activities "
-        "WHEN NEW.pic_contact_id IS NULL "
-        "BEGIN SELECT RAISE(ABORT, 'activities require one PIC'); END;"
+        raise RuntimeError("Activities must have one valid PIC account: " + labels)
+
+    if postgres:
+        conn.execute("ALTER TABLE activities ALTER COLUMN pic_user_id SET NOT NULL")
+    else:
+        conn.executescript(
+            "DROP TRIGGER IF EXISTS activities_assignment_insert;"
+            "DROP TRIGGER IF EXISTS activities_assignment_update;"
+            "CREATE TRIGGER activities_assignment_insert "
+            "BEFORE INSERT ON activities "
+            "WHEN NEW.pic_user_id IS NULL "
+            "BEGIN SELECT RAISE(ABORT, 'activities require one PIC'); END;"
+            "CREATE TRIGGER activities_assignment_update "
+            "BEFORE UPDATE OF pic_user_id ON activities "
+            "WHEN NEW.pic_user_id IS NULL "
+            "BEGIN SELECT RAISE(ABORT, 'activities require one PIC'); END;"
+        )
+
+    conn.execute(
+        "INSERT INTO app_settings(key,value) VALUES ('role_model_version','4') "
+        "ON CONFLICT(key) DO UPDATE SET value=excluded.value"
     )
 
 

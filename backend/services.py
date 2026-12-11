@@ -24,7 +24,6 @@ from .storage import StorageError, StorageObjectNotFound, get_storage
 _merge_lock = Lock()
 
 
-# ------------------------------------------------------------------ key penyimpanan
 def _file_slug(text, fallback="dokumen", maxlen=60):
     base = str(text or "").replace("\\", "/").split("/")[-1]
     if "." in base:
@@ -202,7 +201,6 @@ def relocate_activity_documents(db, activity):
     return old_keys, created_keys
 
 
-# ------------------------------------------------------------------ settings
 def get_max_upload_bytes(db):
     row = db.execute("SELECT value FROM app_settings WHERE key='max_upload_mb'").fetchone()
     try:
@@ -213,7 +211,6 @@ def get_max_upload_bytes(db):
     return mb, mb * 1024 * 1024
 
 
-# ------------------------------------------------------------------ validasi PDF
 def read_and_validate_pdf(file_storage, max_bytes, max_mb):
     """Baca file unggahan dan validasi di backend. Return (bytes, jumlah_halaman, nama_asli)."""
     if file_storage is None or not file_storage.filename:
@@ -249,7 +246,6 @@ def read_and_validate_pdf(file_storage, max_bytes, max_mb):
     return data, pages, original
 
 
-# ------------------------------------------------------------------ editor teks
 MAX_EDITOR_IMAGE_BYTES = 25 * 1024 * 1024
 MAX_EDITOR_IMAGE_PIXELS = 16_000_000
 EDITOR_PDF_FONTS = {
@@ -885,7 +881,6 @@ def render_editor_pdf(content_html, title, layout=None, db=None):
     return data, len(PdfReader(io.BytesIO(data), strict=False).pages)
 
 
-# ------------------------------------------------------------------ kelengkapan
 def _bulk_load(db, activity_ids):
     ids = list(activity_ids)
     if not ids:
@@ -980,7 +975,6 @@ def checklist_for_activity(db, activity_id, subcategory_id, include_actor=True):
     return result
 
 
-# ------------------------------------------------------------------ riwayat
 def log_history(db, activity_id, item_id, item_name, action, user=None, file_name=None, size=None):
     db.execute(
         "INSERT INTO upload_history(activity_id,checklist_item_id,item_name,action,file_name,size_bytes,user_id,username,created_at)"
@@ -989,7 +983,6 @@ def log_history(db, activity_id, item_id, item_name, action, user=None, file_nam
          user["id"] if user else None, (user["full_name"] or user["username"]) if user else "Sistem", now_iso()))
 
 
-# ------------------------------------------------------------------ penggabungan PDF
 def _slug(text):
     t = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
     t = re.sub(r"[^A-Za-z0-9]+", "_", t).strip("_")
@@ -1111,7 +1104,6 @@ def merged_info(db, activity_id):
     }
 
 
-# ------------------------------------------------------------------ penghapusan data + file
 def activity_storage_keys(db, activity_id):
     """Kumpulkan key objek milik kegiatan yang tidak lagi dipakai kegiatan lain."""
     keys = []

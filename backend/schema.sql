@@ -2,7 +2,7 @@ PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS roles (
   id    INTEGER PRIMARY KEY AUTOINCREMENT,
-  name  TEXT NOT NULL UNIQUE,            -- admin | operator (PIC is a contact)
+  name  TEXT NOT NULL UNIQUE,            -- admin | pic | operator
   label TEXT NOT NULL
 );
 
@@ -84,7 +84,8 @@ CREATE TABLE IF NOT EXISTS activities (
   code           TEXT UNIQUE,             -- ID unik tampilan, mis. KGT-000001
   subcategory_id INTEGER NOT NULL REFERENCES subcategories(id) ON DELETE RESTRICT,
   assigned_operator_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  pic_contact_id INTEGER REFERENCES pic_contacts(id) ON DELETE RESTRICT,
+  pic_contact_id INTEGER REFERENCES pic_contacts(id) ON DELETE SET NULL,
+  pic_user_id    INTEGER REFERENCES users(id) ON DELETE RESTRICT,
   name           TEXT NOT NULL,
   activity_date     TEXT NOT NULL,           -- tanggal mulai, YYYY-MM-DD
   activity_end_date TEXT NOT NULL DEFAULT '', -- tanggal selesai, YYYY-MM-DD

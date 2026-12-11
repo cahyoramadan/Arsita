@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS roles (
   id BIGSERIAL PRIMARY KEY,
-  name TEXT NOT NULL UNIQUE CHECK (name IN ('admin', 'operator')),
+  name TEXT NOT NULL UNIQUE CHECK (name IN ('admin', 'pic', 'operator')),
   label TEXT NOT NULL
 );
 
@@ -81,7 +81,8 @@ CREATE TABLE IF NOT EXISTS activities (
   code TEXT UNIQUE,
   subcategory_id BIGINT NOT NULL REFERENCES subcategories(id) ON DELETE RESTRICT,
   assigned_operator_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
-  pic_contact_id BIGINT NOT NULL REFERENCES pic_contacts(id) ON DELETE RESTRICT,
+  pic_contact_id BIGINT REFERENCES pic_contacts(id) ON DELETE SET NULL,
+  pic_user_id BIGINT REFERENCES users(id) ON DELETE RESTRICT,
   name TEXT NOT NULL,
   activity_date TEXT NOT NULL,
   activity_end_date TEXT NOT NULL DEFAULT '',

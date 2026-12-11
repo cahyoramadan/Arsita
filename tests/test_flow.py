@@ -69,9 +69,10 @@ class FlowTest(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    # --- util
     def make_pic(self, username, name):
-        r = self.op.req("post", "/api/pic-contacts", json={"full_name": name})
+        r = self.op.req("post", "/api/users", json={
+            "username": username, "full_name": name, "password": "rahasia123",
+            "role": "pic"})
         self.assertEqual(r.status_code, 201, r.json)
         return r.json["id"]
 
@@ -90,14 +91,13 @@ class FlowTest(unittest.TestCase):
                       activity_date="2026-11-23", activity_end_date=None, assigned_operator_id=None):
         data = {
             "name": name, "activity_date": activity_date, "location": "Ballroom Hotel Bintang Sintuk",
-            "notes": "", "pic_contact_id": pic_ids[0], "subcategory_id": sub or self.konsumsi_sub()}
+            "notes": "", "pic_user_id": pic_ids[0], "subcategory_id": sub or self.konsumsi_sub()}
         if activity_end_date:
             data["activity_end_date"] = activity_end_date
         r = self.op.req("post", "/api/activities", json=data)
         self.assertEqual(r.status_code, 201, r.json)
         return r.json["id"]
 
-    # --- tests
     def test_login_and_hash(self):
         import sqlite3
         c = sqlite3.connect(self.tmp / "t.db")
@@ -728,7 +728,7 @@ class FlowTest(unittest.TestCase):
         pic = self.make_pic("amar", "Amar")
         aid = self.make_activity([pic])
 
-        # 1. Unggah PDF langsung ke Notula (format='both')
+        # Unggah PDF langsung ke Notula (format='both')
         pdf_res = self.op.upload(aid, notula["id"], make_pdf("Notula Scan", 2), "notula-scan.pdf")
         self.assertEqual(pdf_res.status_code, 201, pdf_res.json)
         notula_pdf = next(it for it in pdf_res.json["checklist"] if it["id"] == notula["id"])
@@ -736,7 +736,7 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(
             self.op.req("get", f"/api/documents/{notula_pdf['document']['id']}/editor").status_code, 404)
 
-        # 2. Ganti Notula dari PDF menjadi Teks Editor beserta gambar
+        # Ganti Notula dari PDF menjadi Teks Editor beserta gambar
         buffer = io.BytesIO()
         Image.new("RGB", (24, 16), (30, 120, 200)).save(buffer, format="PNG")
         img_res = self.op.req("post", f"/api/activities/{aid}/editor-images",
@@ -756,7 +756,7 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(stored_ed.status_code, 200, stored_ed.json)
         self.assertIn("Pembahasan resmi.", stored_ed.json["content_html"])
 
-        # 3. Ganti kembali Notula dari Teks Editor menjadi file PDF unggahan -> bersihkan HTML & gambar R2
+        # Ganti kembali ke PDF; bersihkan HTML dan gambar R2
         pdf_again = self.op.upload(aid, notula["id"], make_pdf("Notula Final", 1), "notula-final-ttd.pdf")
         self.assertEqual(pdf_again.status_code, 200, pdf_again.json)
         self.assertEqual(pdf_again.json["action"], "replace")
@@ -775,7 +775,7 @@ class FlowTest(unittest.TestCase):
         conn.close()
         self.assertEqual(list((self.tmp / "editor-teks").rglob("*.png")), [])
 
-        # 4. Lengkapi item wajib lain dan pastikan PDF gabungan terbangun valid
+        # Lengkapi item wajib lain untuk memverifikasi PDF gabungan valid
         for it in checklist:
             if it["kind"] == "wajib" and it["id"] != notula["id"]:
                 self.assertEqual(
@@ -914,19 +914,66 @@ class FlowTest(unittest.TestCase):
         after_del = self.op.req("get", f"/api/activities/{aid}").json
         self.assertEqual(after_del["checklist"][0]["document"]["uploader"], "Operator Pencatat")
 
-    def test_pic_contacts_are_not_login_accounts_and_keep_activity_history(self):
-        pic = self.make_pic("pic_username", "PIC Kontak")
-        aid = self.make_activity([pic])
+    def test_three_role_rbac_admin_pic_operator(self):
+        pic_id = self.make_pic("pic_budi", "Budi PIC")
+        admin2_id = self.op.req("post", "/api/users", json={
+            "username": "admin_kedua", "full_name": "Admin Kedua", "password": "rahasia123", "role": "admin",
+        })
+        self.assertEqual(admin2_id.status_code, 201, admin2_id.json)
+        admin2_id = admin2_id.json["id"]
+
+        bad_role = self.op.req("post", "/api/users", json={
+            "username": "invalid_user", "full_name": "Invalid", "password": "rahasia123", "role": "user",
+        })
+        self.assertEqual(bad_role.status_code, 400, bad_role.json)
+
+        # Operator memilih PIC: hanya akun Admin dan PIC yang muncul; akun Operator ditolak sebagai PIC
         operator = Client(self.app)
         self.assertEqual(operator.login("base_operator", "rahasia123").status_code, 200)
-        self.assertEqual(operator.req("get", "/api/pic-contacts?active=1").status_code, 200)
-        self.assertEqual(operator.req("post", "/api/pic-contacts", json={"full_name": "PIC Baru"}).status_code, 403)
-        self.assertEqual(self.op.req("delete", f"/api/pic-contacts/{pic}").status_code, 409)
-        self.assertEqual(self.op.req("put", f"/api/pic-contacts/{pic}",
-                                     json={"is_active": False}).status_code, 200)
-        self.assertEqual(self.op.req("get", f"/api/activities/{aid}").json["pics"][0]["id"], pic)
-        login = Client(self.app)
-        self.assertEqual(login.login("pic_username", "rahasia123").status_code, 401)
+        pic_options = operator.req("get", "/api/pic-options?active=1").json["pics"]
+        option_roles = {row["role"] for row in pic_options}
+        option_ids = {row["id"] for row in pic_options}
+        self.assertEqual(option_roles, {"admin", "pic"})
+        self.assertIn(pic_id, option_ids)
+        self.assertIn(admin2_id, option_ids)
+        self.assertNotIn(self.default_operator_id, option_ids)
+
+        bad_pic_act = operator.req("post", "/api/activities", json={
+            "name": "PIC Operator Ditolak", "activity_date": "2026-11-23", "activity_end_date": "2026-11-23",
+            "location": "Bontang", "notes": "", "subcategory_id": self.konsumsi_sub(),
+            "pic_user_id": self.default_operator_id,
+        })
+        self.assertEqual(bad_pic_act.status_code, 400)
+
+        created = operator.req("post", "/api/activities", json={
+            "name": "Kegiatan Pilih Admin", "activity_date": "2026-11-23", "activity_end_date": "2026-11-23",
+            "location": "Bontang", "notes": "", "subcategory_id": self.konsumsi_sub(), "pic_user_id": pic_id,
+        })
+        self.assertEqual(created.status_code, 201, created.json)
+        aid = created.json["id"]
+
+        # PIC dapat login, kelola kategori/dokumen/checklist & edit kegiatan, tetapi ditolak di Manajemen Akun & Log
+        pic_client = Client(self.app)
+        self.assertEqual(pic_client.login("pic_budi", "rahasia123").status_code, 200)
+        pic_detail = pic_client.req("get", f"/api/activities/{aid}").json
+        self.assertTrue(pic_detail["permissions"]["can_manage"])
+        self.assertFalse(pic_detail["permissions"]["can_view_history"])
+        self.assertEqual(pic_client.req("put", f"/api/activities/{aid}", json={
+            "name": "Kegiatan Diedit PIC", "activity_date": "2026-11-23", "activity_end_date": "2026-11-24",
+            "location": "Bontang", "notes": "", "pic_user_id": admin2_id,
+        }).status_code, 200)
+        cat_res = pic_client.req("post", "/api/categories", json={"name": "Kategori PIC", "code": ""})
+        self.assertEqual(cat_res.status_code, 201, cat_res.json)
+        self.assertEqual(pic_client.req("get", "/api/documents").status_code, 200)
+        self.assertEqual(pic_client.req("put", "/api/me/profile", json={"full_name": "Budi PIC Rev"}).status_code, 200)
+        self.assertEqual(pic_client.req("get", "/api/users").status_code, 403)
+        self.assertEqual(pic_client.req("get", "/api/logs").status_code, 403)
+        self.assertEqual(pic_client.req("get", f"/api/activities/{aid}/history").status_code, 403)
+
+        # Akun PIC yang masih dipakai pada kegiatan tidak bisa dihapus langsung (409), tetapi dapat dinonaktifkan
+        self.assertEqual(self.op.req("delete", f"/api/users/{admin2_id}").status_code, 409)
+        self.assertEqual(self.op.req("put", f"/api/users/{admin2_id}", json={"is_active": False}).status_code, 200)
+        self.assertEqual(self.op.req("get", f"/api/activities/{aid}").json["pics"][0]["id"], admin2_id)
 
     def test_operator_accesses_all_activities_and_can_manage_documents(self):
         pic = self.make_pic("amar", "Amar")
@@ -1001,7 +1048,7 @@ class FlowTest(unittest.TestCase):
 
         conn = connect(self.tmp / "t.db")
         self.assertEqual({row["name"] for row in conn.execute("SELECT name FROM roles")},
-                         {"admin", "operator"})
+                         {"admin", "pic", "operator"})
         conn.close()
 
     def test_legacy_operator_accounts_require_manual_migration(self):
@@ -1016,56 +1063,29 @@ class FlowTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "pemetaan manual"):
             init_db(self.app)
 
-    def test_legacy_pic_account_becomes_contact_without_changing_admin(self):
-        from werkzeug.security import generate_password_hash
-
-        pic = self.make_pic("pic_contact", "PIC Lama")
-        aid = self.make_activity([pic])
+    def test_legacy_v3_activities_migrate_pic_user_to_admin(self):
         conn = connect(self.tmp / "t.db")
-        admin_before = conn.execute(
-            "SELECT id, username, password_hash FROM users WHERE username='admin'").fetchone()
-        pic_role = conn.execute("INSERT INTO roles(name,label) VALUES ('pic','PIC')").lastrowid
-        old_pic_user = conn.execute(
-            "INSERT INTO users(username,password_hash,full_name,role_id) VALUES (?,?,?,?)",
-            ("legacy_pic_user", generate_password_hash("rahasia123"), "Nama Akun PIC Lama", pic_role)).lastrowid
-        conn.execute("DROP TRIGGER activities_assignment_update")
-        conn.execute("UPDATE activities SET pic_contact_id=NULL, assigned_operator_id=? WHERE id=?",
-                     (self.default_operator_id, aid))
-        conn.execute("INSERT INTO activity_pics(activity_id,user_id) VALUES (?,?)", (aid, old_pic_user))
-        conn.execute("DELETE FROM app_settings WHERE key='role_model_version'")
+        admin_id = conn.execute("SELECT id FROM users WHERE username='admin'").fetchone()["id"]
+        sub_id = self.konsumsi_sub()
+        contact_id = conn.execute("INSERT INTO pic_contacts(full_name) VALUES ('Kontak Lama')").lastrowid
+        conn.execute("DROP TRIGGER IF EXISTS activities_assignment_insert")
+        conn.execute("DROP TRIGGER IF EXISTS activities_assignment_update")
+        aid = conn.execute(
+            "INSERT INTO activities(code,subcategory_id,pic_contact_id,pic_user_id,name,activity_date,activity_end_date) "
+            "VALUES ('KGT-LEGACY-1',?,?,NULL,'Kegiatan V3','2026-11-23','2026-11-23')",
+            (sub_id, contact_id),
+        ).lastrowid
+        conn.execute("UPDATE app_settings SET value='3' WHERE key='role_model_version'")
         conn.commit()
         conn.close()
 
-        from backend.pg_migrate import _legacy_mappings
-        source = connect(self.tmp / "t.db")
-        try:
-            _, _, contacts, mapped_activities = _legacy_mappings(source, {})
-        finally:
-            source.close()
-        mapped = next(item for item in mapped_activities if item[0]["id"] == aid)
-        self.assertEqual(mapped[2], self.default_operator_id)
-        self.assertEqual(next(contact["full_name"] for contact in contacts if contact["id"] == mapped[1]),
-                         "Nama Akun PIC Lama")
-
         init_db(self.app)
         conn = connect(self.tmp / "t.db")
-        admin_after = conn.execute(
-            "SELECT id, username, password_hash FROM users WHERE username='admin'").fetchone()
-        self.assertEqual(tuple(admin_after), tuple(admin_before))
-        self.assertIsNone(conn.execute("SELECT 1 FROM users WHERE id=?", (old_pic_user,)).fetchone())
-        contact = conn.execute("SELECT id FROM pic_contacts WHERE full_name='Nama Akun PIC Lama'").fetchone()
-        self.assertEqual(
-            conn.execute("SELECT pic_contact_id FROM activities WHERE id=?", (aid,)).fetchone()["pic_contact_id"],
-            contact["id"])
+        row = conn.execute("SELECT pic_user_id FROM activities WHERE id=?", (aid,)).fetchone()
+        version = conn.execute("SELECT value FROM app_settings WHERE key='role_model_version'").fetchone()["value"]
         conn.close()
-        old_login = Client(self.app)
-        self.assertEqual(old_login.login("legacy_pic_user", "rahasia123").status_code, 401)
-
-    def test_admin_cannot_create_admin_or_user_roles(self):
-        for role in ("admin", "user", "pic"):
-            response = self.op.req("post", "/api/users", json={
-                "username": f"invalid_{role}", "full_name": "Invalid", "password": "rahasia123", "role": role})
-            self.assertEqual(response.status_code, 400, response.json)
+        self.assertEqual(row["pic_user_id"], admin_id)
+        self.assertEqual(version, "4")
 
     def test_category_icon_selection(self):
         created = self.op.req("post", "/api/categories", json={
@@ -1106,13 +1126,13 @@ class FlowTest(unittest.TestCase):
         db = connect(self.app.config["DATABASE"])
         try:
             activity = db.execute(
-                "SELECT subcategory_id, created_by, pic_contact_id, assigned_operator_id "
+                "SELECT subcategory_id, created_by, pic_user_id, assigned_operator_id "
                 "FROM activities WHERE id=?", (first_id,)).fetchone()
             db.executemany(
-                "INSERT INTO activities(code,subcategory_id,assigned_operator_id,pic_contact_id,name,activity_date,"
+                "INSERT INTO activities(code,subcategory_id,assigned_operator_id,pic_user_id,name,activity_date,"
                 "activity_end_date,location,created_by) VALUES (?,?,?,?,?,?,?,?,?)",
                 [(f"KGT-TEST-{i:04d}", activity["subcategory_id"], activity["assigned_operator_id"],
-                  activity["pic_contact_id"], f"Kegiatan {i}", "2026-11-23", "2026-11-23", "Bontang",
+                  activity["pic_user_id"], f"Kegiatan {i}", "2026-11-23", "2026-11-23", "Bontang",
                   activity["created_by"]) for i in range(1000)])
             db.commit()
         finally:
@@ -1232,11 +1252,11 @@ class FlowTest(unittest.TestCase):
         operator_id = conn.execute(
             "INSERT INTO users(username,password_hash,full_name,role_id) VALUES ('operator','hash','Operator',?)",
             (operator_role,)).lastrowid
-        pic_contact_id = conn.execute("INSERT INTO pic_contacts(full_name) VALUES ('PIC Uji')").lastrowid
+        admin_id = conn.execute("SELECT id FROM users WHERE username='admin'").fetchone()["id"]
         aid = conn.execute(
-            "INSERT INTO activities(subcategory_id,assigned_operator_id,pic_contact_id,name,activity_date) "
+            "INSERT INTO activities(subcategory_id,assigned_operator_id,pic_user_id,name,activity_date) "
             "VALUES (?,?,?,?,?)",
-            (item["subcategory_id"], operator_id, pic_contact_id, "Legacy", "2026-11-23")).lastrowid
+            (item["subcategory_id"], operator_id, admin_id, "Legacy", "2026-11-23")).lastrowid
         conn.execute("INSERT INTO conditions(key,label,description,position) VALUES (?,?,?,?)",
                      ("legacy", "Syarat lama", "Berlaku untuk transaksi tertentu.", 1))
         conn.execute("UPDATE checklist_items SET kind='kondisional', condition_key='legacy' WHERE id=?",
@@ -1358,13 +1378,13 @@ class FlowTest(unittest.TestCase):
         aid = self.make_activity([pic])
         source = connect(self.tmp / "t.db")
         try:
-            _, _, contacts, activities = _legacy_mappings(source, {})
+            users, _, _, activities = _legacy_mappings(source, {})
         finally:
             source.close()
         activity, pic_id, operator_id = next(item for item in activities if item[0]["id"] == aid)
         self.assertEqual((pic_id, operator_id), (pic, None))
         self.assertEqual(activity["name"], "Pelatihan SPKRT Gelombang 1")
-        self.assertTrue(any(contact["id"] == pic for contact in contacts))
+        self.assertTrue(any(u["id"] == pic for u in users))
 
     def test_activity_rename_relocates_r2_document_folder_keys(self):
         from backend import services
@@ -1555,7 +1575,7 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(reused.status_code, 201, reused.json)
         doc_b_id = next(it for it in reused.json["checklist"] if it["id"] == item_b["id"])["document"]["id"]
 
-        # 1. Rename Kegiatan A -> folder berpindah dan referensi Kegiatan B ikut terbarui
+        # Rename Kegiatan A memindahkan folder dan memperbarui referensi Kegiatan B
         self.assertEqual(self.op.req("put", f"/api/activities/{aid}", json={
             "name": "Sensus Ekonomi Rev", "activity_date": "2026-12-01", "activity_end_date": "2026-12-03",
             "location": "Hotel Sintuk", "notes": "", "pic_contact_id": pic,
@@ -1568,7 +1588,7 @@ class FlowTest(unittest.TestCase):
         self.assertIn("/01-12-2026-Sensus_Ekonomi_Rev/", key_a)
         self.assertTrue((self.tmp / key_a).is_file())
 
-        # 2. Rename Kegiatan B -> tidak memindahkan folder milik Kegiatan A
+        # Rename Kegiatan B tidak memindahkan folder milik Kegiatan A
         self.assertEqual(self.op.req("put", f"/api/activities/{bid}", json={
             "name": "Belanja Lain Rev", "activity_date": "2026-12-02", "activity_end_date": "2026-12-04",
             "location": "Hotel Sintuk", "notes": "", "pic_contact_id": pic,
@@ -1578,7 +1598,7 @@ class FlowTest(unittest.TestCase):
         conn.close()
         self.assertEqual(key_b_after, key_a)
 
-        # 3. Kegiatan A mengganti dokumennya -> key lama tidak dihapus karena masih dipakai Kegiatan B
+        # Kegiatan A mengganti dokumen; key lama dipertahankan selama masih dipakai Kegiatan B
         with patch("backend.services.new_document_key", side_effect=services.r2_document_key):
             rep_a = self.op.upload(aid, item_a["id"], make_pdf("KAK Baru", 1), "kak-baru.pdf")
         self.assertEqual(rep_a.status_code, 200, rep_a.json)
@@ -1588,7 +1608,7 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(len(PdfReader(io.BytesIO(dl_b.data)).pages), 2)
         dl_b.close()
 
-        # 4. Hapus Kegiatan A -> key bersama masih aman & snapshot 'Salinan dari' tetap tampil di B
+        # Hapus Kegiatan A; key bersama aman dan snapshot 'Salinan dari' tetap tampil di B
         self.assertEqual(self.op.req("delete", f"/api/activities/{aid}").status_code, 200)
         self.assertTrue((self.tmp / key_a).is_file())
         detail_b = self.op.req("get", f"/api/activities/{bid}").json
@@ -1596,7 +1616,7 @@ class FlowTest(unittest.TestCase):
         self.assertIsNone(reused_meta["activity_id"])
         self.assertEqual(reused_meta["activity_name"], "Sensus Ekonomi Rev")
 
-        # 5. Hapus dokumen di Kegiatan B (referensi terakhir) -> file di storage ikut terhapus bersih
+        # Hapus dokumen di Kegiatan B (referensi terakhir) turut menghapus berkas di storage
         self.assertEqual(self.op.req("delete", f"/api/activities/{bid}/items/{item_b['id']}/document").status_code, 200)
         self.assertFalse((self.tmp / key_a).exists())
 

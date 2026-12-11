@@ -1,0 +1,281 @@
+import type { ReactNode } from 'react';
+import {
+  AlertTriangle,
+  Archive,
+  Briefcase,
+  Building2,
+  Calendar,
+  Check,
+  ClipboardList,
+  Clock,
+  Download,
+  Eye,
+  FileStack,
+  FileText,
+  Folder,
+  Home,
+  Layers,
+  List,
+  Loader2,
+  MapPin,
+  Package,
+  Plane,
+  RefreshCw,
+  Search,
+  Settings,
+  Tag,
+  Upload,
+  User,
+  Users,
+  Wallet,
+} from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
+import { Progress } from '@/components/ui/progress';
+import { DOCUMENT_FORMAT_LABEL, DOCUMENT_KIND_LABEL, resolveCategoryIconKey } from '@/lib/format';
+import type { DocumentFormat, DocumentKind, ProgressInfo } from '@/types/arsita';
+
+export function CategoryIcon({
+  iconKey,
+  code,
+  className = 'size-4',
+}: {
+  iconKey?: string | null;
+  code?: string | null;
+  className?: string;
+}) {
+  const key = resolveCategoryIconKey(iconKey, code);
+  switch (key) {
+    case 'package':
+      return <Package className={className} aria-hidden="true" />;
+    case 'archive':
+      return <Archive className={className} aria-hidden="true" />;
+    case 'layers':
+      return <Layers className={className} aria-hidden="true" />;
+    case 'building':
+      return <Building2 className={className} aria-hidden="true" />;
+    case 'user':
+      return <User className={className} aria-hidden="true" />;
+    case 'briefcase':
+      return <Briefcase className={className} aria-hidden="true" />;
+    case 'wallet':
+      return <Wallet className={className} aria-hidden="true" />;
+    case 'plane':
+      return <Plane className={className} aria-hidden="true" />;
+    case 'pin':
+      return <MapPin className={className} aria-hidden="true" />;
+    case 'users':
+      return <Users className={className} aria-hidden="true" />;
+    case 'file':
+      return <FileText className={className} aria-hidden="true" />;
+    case 'calendar':
+      return <Calendar className={className} aria-hidden="true" />;
+    case 'list':
+      return <List className={className} aria-hidden="true" />;
+    case 'check':
+      return <Check className={className} aria-hidden="true" />;
+    case 'upload':
+      return <Upload className={className} aria-hidden="true" />;
+    case 'download':
+      return <Download className={className} aria-hidden="true" />;
+    case 'eye':
+      return <Eye className={className} aria-hidden="true" />;
+    case 'clock':
+      return <Clock className={className} aria-hidden="true" />;
+    case 'alert':
+      return <AlertTriangle className={className} aria-hidden="true" />;
+    case 'merge':
+      return <FileStack className={className} aria-hidden="true" />;
+    case 'settings':
+      return <Settings className={className} aria-hidden="true" />;
+    case 'refresh':
+      return <RefreshCw className={className} aria-hidden="true" />;
+    case 'home':
+      return <Home className={className} aria-hidden="true" />;
+    case 'search':
+      return <Search className={className} aria-hidden="true" />;
+    case 'clipboard':
+      return <ClipboardList className={className} aria-hidden="true" />;
+    case 'tag':
+      return <Tag className={className} aria-hidden="true" />;
+    default:
+      return <Folder className={className} aria-hidden="true" />;
+  }
+}
+
+export function ProgressIndicator({
+  progress,
+  withText = true,
+}: {
+  progress: ProgressInfo;
+  withText?: boolean;
+}) {
+  const isDone = progress.status === 'lengkap';
+  const isPartial = progress.status === 'proses';
+  const label = isDone ? 'Lengkap' : isPartial ? 'Sebagian' : 'Belum ada';
+
+  return (
+    <span className="inline-flex items-center gap-2 text-xs font-semibold">
+      <span
+        className={`inline-grid size-6 shrink-0 place-items-center rounded-full text-white ${
+          isDone
+            ? 'bg-[var(--status-green-solid)]'
+            : isPartial
+              ? 'bg-[var(--status-orange-solid)]'
+              : 'bg-[var(--status-red-solid)]'
+        }`}
+        aria-hidden="true"
+      >
+        {isDone ? (
+          <Check className="size-3.5 stroke-[3]" />
+        ) : isPartial ? (
+          <Clock className="size-3.5 stroke-[2.5]" />
+        ) : (
+          <AlertTriangle className="size-3.5 stroke-[2.5]" />
+        )}
+      </span>
+      {withText && (
+        <span className="whitespace-nowrap text-foreground">
+          {label} ({progress.required_done}/{progress.required_total})
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function StatusProgressBar({ progress, className = '' }: { progress: ProgressInfo; className?: string }) {
+  const indicatorTone =
+    progress.status === 'lengkap'
+      ? '[&>[data-slot=progress-indicator]]:bg-[var(--status-green-solid)]'
+      : progress.status === 'proses'
+        ? '[&>[data-slot=progress-indicator]]:bg-[var(--status-orange-solid)]'
+        : '[&>[data-slot=progress-indicator]]:bg-[var(--status-red-solid)]';
+
+  return <Progress value={progress.percent} className={`h-2 ${indicatorTone} ${className}`} />;
+}
+
+export function KindBadge({ kind }: { kind: DocumentKind }) {
+  return (
+    <Badge
+      variant="outline"
+      className={
+        kind === 'wajib'
+          ? 'border-primary/30 bg-accent text-accent-foreground'
+          : 'border-border bg-muted text-muted-foreground'
+      }
+    >
+      {DOCUMENT_KIND_LABEL[kind] || kind}
+    </Badge>
+  );
+}
+
+export function FormatBadge({ format }: { format: DocumentFormat }) {
+  return (
+    <Badge variant="outline" className="border-border bg-card text-foreground">
+      {DOCUMENT_FORMAT_LABEL[format] || format}
+    </Badge>
+  );
+}
+
+export function LoadingState({ label = 'Memuat data...' }: { label?: string }) {
+  return (
+    <div className="flex min-h-[220px] flex-col items-center justify-center gap-3 py-12 text-muted-foreground">
+      <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
+      <span className="text-sm">{label}</span>
+    </div>
+  );
+}
+
+export function ErrorAlert({ message }: { message: string }) {
+  return (
+    <div
+      role="alert"
+      className="flex items-start gap-2.5 rounded-lg border border-[var(--status-red-solid)]/30 bg-[var(--status-red-bg)] px-4 py-3 text-sm text-[var(--status-red)]"
+    >
+      <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <span>{message}</span>
+    </div>
+  );
+}
+
+export function EmptyState({
+  title,
+  hint,
+  icon,
+  action,
+}: {
+  title: string;
+  hint: string;
+  icon?: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center">
+      <div className="grid size-11 place-items-center rounded-xl bg-muted text-muted-foreground">
+        {icon ?? <Folder className="size-5" aria-hidden="true" />}
+      </div>
+      <p className="text-sm font-semibold text-foreground">{title}</p>
+      <p className="max-w-md text-xs text-muted-foreground">{hint}</p>
+      {action && <div className="mt-2">{action}</div>}
+    </div>
+  );
+}
+
+export function ConfirmDialog({
+  open,
+  onOpenChange,
+  title,
+  message,
+  confirmText = 'Ya, Hapus',
+  cancelText = 'Batal',
+  destructive = true,
+  loading = false,
+  onConfirm,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  message: string;
+  confirmText?: string;
+  cancelText?: string;
+  destructive?: boolean;
+  loading?: boolean;
+  onConfirm: () => void | Promise<void>;
+}) {
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{message}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={loading}>{cancelText}</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={loading}
+            onClick={(e) => {
+              e.preventDefault();
+              void onConfirm();
+            }}
+            className={
+              destructive
+                ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
+                : undefined
+            }
+          >
+            {loading ? 'Memproses...' : confirmText}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}

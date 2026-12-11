@@ -37,7 +37,6 @@ class Config:
     DEFAULT_MAX_UPLOAD_MB = 10
     HARD_MAX_UPLOAD_MB = 10
 
-    # Sesi
     SESSION_COOKIE_NAME = "arsita_session"
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"

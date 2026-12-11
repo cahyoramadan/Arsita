@@ -1,0 +1,287 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* ARSITA BPS Kota Bontang palette: core BPS blue with semantic green/orange/red status tokens. */
+:root {
+  --radius: 0.625rem;
+  --background: #f2f5f9;
+  --foreground: #18273a;
+  --card: #ffffff;
+  --card-foreground: #18273a;
+  --popover: #ffffff;
+  --popover-foreground: #18273a;
+  --primary: #0b5cad;
+  --primary-foreground: #ffffff;
+  --secondary: #e8f0fa;
+  --secondary-foreground: #0a4a94;
+  --muted: #eaf0f6;
+  --muted-foreground: #526378;
+  --accent: #e3eefa;
+  --accent-foreground: #08336a;
+  --destructive: #d63a3a;
+  --destructive-foreground: #ffffff;
+  --border: #d5dfe9;
+  --input: #c5d3e0;
+  --ring: #0b5cad;
+
+  --bps-navy: #08336a;
+  --bps-blue-800: #0a4a94;
+  --bps-blue-700: #0b5cad;
+  --bps-blue-600: #1f74c8;
+  --status-green: #136f3c;
+  --status-green-bg: #e4f5ec;
+  --status-green-solid: #1e9e57;
+  --status-orange: #9a5204;
+  --status-orange-bg: #fdf0dc;
+  --status-orange-solid: #e8830c;
+  --status-red: #b42323;
+  --status-red-bg: #fdeaea;
+  --status-red-solid: #d63a3a;
+  --sidebar: #08336a;
+  --sidebar-foreground: #dce8f6;
+  --sidebar-primary: #ffffff;
+  --sidebar-primary-foreground: #08336a;
+  --sidebar-accent: rgba(255, 255, 255, 0.14);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(255, 255, 255, 0.12);
+  --sidebar-ring: #7cc0ff;
+}
+
+.dark {
+  --background: #111a27;
+  --foreground: #e7edf5;
+  --card: #1a2636;
+  --card-foreground: #e7edf5;
+  --popover: #1a2636;
+  --popover-foreground: #e7edf5;
+  --primary: #5ca8f6;
+  --primary-foreground: #091829;
+  --secondary: #223246;
+  --secondary-foreground: #dce8f6;
+  --muted: #203044;
+  --muted-foreground: #9fb2c8;
+  --accent: #24374f;
+  --accent-foreground: #e7edf5;
+  --destructive: #e05252;
+  --destructive-foreground: #ffffff;
+  --border: #334256;
+  --input: #3c4f66;
+  --ring: #5ca8f6;
+
+  --bps-navy: #0c2240;
+  --bps-blue-800: #123666;
+  --bps-blue-700: #5ca8f6;
+  --bps-blue-600: #7cc0ff;
+  --status-green: #6ee7a0;
+  --status-green-bg: #193b2b;
+  --status-green-solid: #22b564;
+  --status-orange: #fbbf67;
+  --status-orange-bg: #44331d;
+  --status-orange-solid: #f29d38;
+  --status-red: #fda4a4;
+  --status-red-bg: #45252a;
+  --status-red-solid: #e05252;
+  color-scheme: dark;
+  --sidebar: #0c2240;
+  --sidebar-foreground: #dce8f6;
+  --sidebar-primary: #5ca8f6;
+  --sidebar-primary-foreground: #091829;
+  --sidebar-accent: rgba(255, 255, 255, 0.12);
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: rgba(255, 255, 255, 0.1);
+  --sidebar-ring: #5ca8f6;
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: 14.5px;
+    line-height: 1.5;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href],
+  select:not(:disabled),
+  label[for] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Rich text editor canvas styles kept compatible with backend PDF renderer. */
+.arsita-editor-page {
+  position: relative;
+  margin: 0 auto;
+  background: #ffffff;
+  color: #18273a;
+  box-shadow: 0 2px 12px rgba(16, 38, 66, 0.12);
+  border: 1px solid #d5dfe9;
+  min-height: 760px;
+}
+
+.arsita-editor-editable {
+  min-height: 680px;
+  outline: none;
+  word-break: break-word;
+  font-family: "Segoe UI", Arial, sans-serif;
+  line-height: 1.55;
+}
+
+.arsita-editor-editable h1 {
+  font-size: 20px;
+  font-weight: 700;
+  margin: 0 0 10px;
+}
+
+.arsita-editor-editable h2 {
+  font-size: 17px;
+  font-weight: 700;
+  margin: 12px 0 8px;
+}
+
+.arsita-editor-editable h3 {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 10px 0 6px;
+}
+
+.arsita-editor-editable p {
+  margin: 0 0 8px;
+}
+
+.arsita-editor-editable ul {
+  list-style: disc;
+  padding-left: 22px;
+  margin: 6px 0 10px;
+}
+
+.arsita-editor-editable ol {
+  list-style: decimal;
+  padding-left: 22px;
+  margin: 6px 0 10px;
+}
+
+.arsita-editor-editable table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 10px 0;
+}
+
+.arsita-editor-editable th,
+.arsita-editor-editable td {
+  border: 1px solid #64748b;
+  padding: 6px 8px;
+  vertical-align: top;
+}
+
+.arsita-editor-editable img {
+  max-width: 100%;
+  height: auto;
+  display: inline-block;
+  border-radius: 4px;
+}
+
+.arsita-editor-editable img.arsita-img-selected,
+.arsita-editor-editable table.arsita-tbl-selected {
+  outline: 2px solid #0b5cad;
+  outline-offset: 2px;
+}
+
+@keyframes arsita-page-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.page-enter {
+  animation: arsita-page-in 140ms ease-out both;
+}
+
+.cv-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 56px;
+}
+
+/* Smooth GPU crossfade via View Transitions; fallback class transitions colors only while toggling. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 240ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition: background-color 220ms ease, color 220ms ease, border-color 220ms ease !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

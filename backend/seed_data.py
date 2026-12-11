@@ -16,7 +16,6 @@ def item(name, desc="", kind=W, fmt="pdf"):
     return {"name": name, "description": desc, "kind": kind, "format": fmt}
 
 
-# ---------------------------------------------------------------- dokumen umum
 def KAK():
     return item("Kerangka Acuan Kegiatan (KAK)",
                 "Diajukan oleh Penanggung Jawab kegiatan dan diketahui oleh PPK.")
@@ -87,7 +86,6 @@ NOTE_PIHAK_LAIN = ("*Pihak lain adalah pihak selain pejabat negara/pegawai Apara
                    "prajurit TNI/anggota POLRI.")
 
 
-# ---------------------------------------------------------------- kategori
 # Urutan dan nama mengikuti Referensi.docx. Kategori tanpa heading subkategori di
 # Referensi dibuat dengan satu subkategori bawaan (is_default) bernama sama.
 CATEGORIES = [

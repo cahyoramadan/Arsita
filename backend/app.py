@@ -63,7 +63,12 @@ def create_app(overrides=None):
     def assets(filename):
         if filename.startswith("api/"):
             raise ApiError("Endpoint tidak ditemukan.", 404)
-        return send_from_directory(frontend, filename, max_age=0)
+        # Vite emits content-hashed filenames under assets/, safe to cache immutably.
+        is_hashed = filename.startswith("assets/")
+        resp = send_from_directory(frontend, filename, max_age=31536000 if is_hashed else 0)
+        if is_hashed:
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return resp
 
     @app.after_request
     def _headers(resp):

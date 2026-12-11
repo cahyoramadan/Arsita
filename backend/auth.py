@@ -98,13 +98,20 @@ def role_required(*roles):
     return deco
 
 
+ALL_ROLES = ("admin", "pic", "operator")
+PIC_ASSIGNABLE_ROLES = ("admin", "pic")
+
 admin_required = role_required("admin")
-activity_creator_required = role_required("admin", "operator")
+manager_required = role_required("admin", "pic")
+activity_creator_required = role_required("admin", "pic", "operator")
 
 
 def can_access_activity(db, user, activity_id):
-    """Admins and Operators share access to activities; audit logs remain Admin-only."""
-    return user["role"] in ("admin", "operator")
+    return user["role"] in ALL_ROLES
+
+
+def can_manage_activities(user):
+    return user["role"] in PIC_ASSIGNABLE_ROLES
 
 
 def can_view_history(user):
@@ -112,8 +119,8 @@ def can_view_history(user):
 
 
 def can_upload(user):
-    return user["role"] in ("admin", "operator")
+    return user["role"] in ALL_ROLES
 
 
 def can_delete_document(user):
-    return user["role"] in ("admin", "operator") and can_upload(user)
+    return user["role"] in ALL_ROLES and can_upload(user)
