@@ -19,7 +19,7 @@ class Config:
     DATABASE_URL = os.environ.get("ARSITA_DATABASE_URL", "").strip() or None
     DATA_DIR = Path(os.environ.get("ARSITA_DATA_DIR", ROOT / "data"))
     STORAGE_DIR = Path(os.environ.get("ARSITA_STORAGE_DIR", ROOT / "storage"))
-    FRONTEND_DIR = Path(os.environ.get("ARSITA_FRONTEND_DIR", ROOT / "frontend"))
+    FRONTEND_DIR = Path(os.environ.get("ARSITA_FRONTEND_DIR", ROOT / "frontend" / "dist"))
     DATABASE = Path(os.environ.get("ARSITA_DB", ROOT / "data" / "arsita.db"))
 
     # Penyimpanan berkas: "auto" (R2 bila kredensial lengkap), "r2", atau "local".

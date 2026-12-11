@@ -79,7 +79,7 @@ Perintah pengelolaan:
 | Menghentikan server | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\arsita-service.ps1 stop` |
 | Memuat ulang server | `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\arsita-service.ps1 restart` |
 
-Bundel frontend produksi sudah siap di folder `frontend\`, sehingga PC host tidak perlu memasang Node.js kecuali ingin mengubah kode sumber React di `frontend-src\`. Pada Windows dengan Application Control aktif, launcher otomatis memakai `libpq.dll` resmi (pgAdmin 4 / PostgreSQL) dengan mode pure-Python `psycopg` jika DLL `psycopg-binary` diblokir.
+Bundel frontend produksi sudah siap di folder `frontend\dist\`, sehingga PC host tidak perlu memasang Node.js kecuali ingin mengubah kode sumber React di `frontend\`. Pada Windows dengan Application Control aktif, launcher otomatis memakai `libpq.dll` resmi (pgAdmin 4 / PostgreSQL) dengan mode pure-Python `psycopg` jika DLL `psycopg-binary` diblokir.
 
 Server memakai Waitress dan dikelola melalui PowerShell; file batch tidak diperlukan. Setelah PC host dimatikan atau dinyalakan ulang, jalankan perintah `start` lagi. Server tidak didaftarkan untuk mulai otomatis saat Windows dinyalakan.
 

@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 $ProjectRoot = $PSScriptRoot
 $VenvPython = Join-Path $ProjectRoot '.venv\Scripts\python.exe'
 $RequirementsFile = Join-Path $ProjectRoot 'backend\requirements.txt'
-$FrontendIndex = Join-Path $ProjectRoot 'frontend\index.html'
+$FrontendIndex = Join-Path $ProjectRoot 'frontend\dist\index.html'
 
 function Get-ConfigValue([string]$Name) {
   $envVal = [Environment]::GetEnvironmentVariable($Name)
@@ -279,7 +279,7 @@ function Test-ArsitaEnvironment {
   if (Test-Path -LiteralPath $FrontendIndex) {
     Write-Host "[OK]   Bundel web frontend tersedia ($FrontendIndex)"
   } else {
-    Write-Host "[FAIL] frontend\index.html tidak ditemukan. Jalankan 'npm run build' di folder frontend-src."
+    Write-Host "[FAIL] frontend\dist\index.html tidak ditemukan. Jalankan 'npm run build' di folder frontend."
     $ok = $false
   }
 
@@ -397,7 +397,7 @@ function Start-Arsita {
     return $false
   }
   if (-not (Test-Path -LiteralPath $FrontendIndex)) {
-    Write-Error "Bundel web tidak ditemukan ($FrontendIndex). Jalankan 'npm run build' di folder frontend-src."
+    Write-Error "Bundel web tidak ditemukan ($FrontendIndex). Jalankan 'npm run build' di folder frontend."
     return $false
   }
 

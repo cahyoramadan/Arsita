@@ -25,7 +25,7 @@ export default defineConfig({
   },
   build: {
     target: 'es2020',
-    outDir: '../frontend',
+    outDir: 'dist',
     emptyOutDir: true,
     cssMinify: true,
     rollupOptions: {

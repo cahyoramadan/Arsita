@@ -1,6 +1,7 @@
 # Rahasia & data lokal
 .env
 .venv/
+.venv-*/
 storage/
 data/arsita.db
 data/secret.key
@@ -10,5 +11,5 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 
-# Frontend React source dependencies
-frontend-src/node_modules/
+# Frontend dependencies
+frontend/node_modules/
