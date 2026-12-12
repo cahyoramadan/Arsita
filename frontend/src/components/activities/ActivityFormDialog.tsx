@@ -129,7 +129,7 @@ export function ActivityFormDialog({
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="h-10 rounded-xl text-[15px]"
+              className="h-10 rounded-xl text-base md:text-[15px]"
             />
           </div>
 
@@ -144,7 +144,7 @@ export function ActivityFormDialog({
                 required
                 value={startDate}
                 onChange={(e) => handleStartDateChange(e.target.value)}
-                className="h-10 rounded-xl text-sm"
+                className="h-10 rounded-xl text-base md:text-sm"
               />
             </div>
             <div className="space-y-1.5">
@@ -158,7 +158,7 @@ export function ActivityFormDialog({
                 required
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
-                className="h-10 rounded-xl text-sm"
+                className="h-10 rounded-xl text-base md:text-sm"
               />
             </div>
           </div>
@@ -175,7 +175,7 @@ export function ActivityFormDialog({
                 required
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                className="h-10 rounded-xl text-[15px]"
+                className="h-10 rounded-xl text-base md:text-[15px]"
               />
             </div>
             <div className="space-y-1.5">
@@ -213,7 +213,7 @@ export function ActivityFormDialog({
               rows={3}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="rounded-xl text-[15px]"
+              className="rounded-xl text-base md:text-[15px]"
             />
           </div>
 

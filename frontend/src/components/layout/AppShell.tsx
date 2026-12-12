@@ -339,8 +339,12 @@ function ArsitaSidebar({ onEditProfile }: { onEditProfile: () => void }) {
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    closeMobile();
-                    onEditProfile();
+                    if (isMobile) {
+                      setOpenMobile(false);
+                      window.setTimeout(onEditProfile, 160);
+                    } else {
+                      onEditProfile();
+                    }
                   }}
                   className="min-h-9 rounded-full border-border/80 bg-card text-sm font-semibold text-foreground hover:bg-muted"
                 >
@@ -427,7 +431,7 @@ function EditProfileDialog({ open, onOpenChange }: { open: boolean; onOpenChange
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Edit Profil</DialogTitle>
           <DialogDescription>

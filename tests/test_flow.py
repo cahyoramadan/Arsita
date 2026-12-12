@@ -233,12 +233,21 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(m.status_code, 200)
         self.assertIn("ARSITA_Pelatihan_SPKRT_Gelombang_1_2026-11-23.pdf", m.headers["Content-Disposition"])
         reader = PdfReader(io.BytesIO(m.data))
-        self.assertEqual(len(reader.pages), 14)
+        # 1 halaman sampul + 7 halaman pemisah + 7x2 halaman dokumen = 22 halaman
+        self.assertEqual(len(reader.pages), 1 + len(req) + 14)
         titles = [o.title for o in reader.outline]
-        self.assertEqual(titles, [i["name"] for i in req])      # urutan sesuai checklist
-        txt = reader.pages[0].extract_text()
-        if txt:
-            self.assertIn("Kerangka Acuan", txt)
+        self.assertEqual(titles, ["Sampul Laporan"] + [f"{idx + 1}. {i['name']}" for idx, i in enumerate(req)])
+        cover_txt = " ".join(reader.pages[0].extract_text().split())
+        self.assertIn("Laporan", cover_txt)
+        self.assertIn("Pelatihan SPKRT Gelombang 1", cover_txt)
+        self.assertIn("23 November 2026", cover_txt)
+        self.assertIn("Amar", cover_txt)
+        div1_txt = " ".join(reader.pages[1].extract_text().split())
+        self.assertIn("Dokumen 01", div1_txt)
+        self.assertIn(req[0]["name"], div1_txt)
+        doc1_txt = reader.pages[2].extract_text()
+        if doc1_txt:
+            self.assertIn("Kerangka Acuan", doc1_txt)
 
     def test_optional_docs_do_not_block_completion_and_can_be_uploaded(self):
         pic = self.make_pic("amar", "Amar")
@@ -267,13 +276,15 @@ class FlowTest(unittest.TestCase):
         for it in req:
             self.op.upload(aid, it["id"], make_pdf(it["name"], 1))
         first = self.op.req("get", f"/api/activities/{aid}/merged").data
-        self.assertEqual(len(PdfReader(io.BytesIO(first)).pages), 7)
+        # 1 sampul + 7 pemisah + 7 halaman dokumen = 15 halaman
+        self.assertEqual(len(PdfReader(io.BytesIO(first)).pages), 1 + 7 + 7)
         # ganti dokumen ke-3 dengan 3 halaman -> gabungan diperbarui (dokumen lama tak ikut)
         r = self.op.upload(aid, req[2]["id"], make_pdf("baru", 3), name="baru.pdf")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json["action"], "replace")
         second = self.op.req("get", f"/api/activities/{aid}/merged").data
-        self.assertEqual(len(PdfReader(io.BytesIO(second)).pages), 9)
+        # 1 sampul + 7 pemisah + 9 halaman dokumen = 17 halaman
+        self.assertEqual(len(PdfReader(io.BytesIO(second)).pages), 1 + 7 + 9)
         # file lama benar-benar terhapus dari disk (hanya 1 file per item)
         files = list((self.tmp / "uploads" / str(aid)).glob("*.pdf"))
         self.assertEqual(len(files), 7)
@@ -474,7 +485,8 @@ class FlowTest(unittest.TestCase):
 
         merged_response = self.op.req("get", f"/api/activities/{aid}/merged")
         merged = PdfReader(io.BytesIO(merged_response.data))
-        self.assertEqual(len(merged.pages), 7 + editor_page_count)
+        # 1 sampul + 8 pemisah + 7 dokumen wajib 1 hlm + dokumen editor
+        self.assertEqual(len(merged.pages), 1 + 8 + 7 + editor_page_count)
         merged_response.close()
         changed_format = self.op.req("put", f"/api/checklist/{editor_id}", json={
             "name": "Dokumen Editor", "description": "", "kind": "wajib", "format": "pdf",
@@ -915,12 +927,51 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(after_del["checklist"][0]["document"]["uploader"], "Operator Pencatat")
 
     def test_three_role_rbac_admin_pic_operator(self):
+        from werkzeug.security import generate_password_hash
+        from backend.db import get_db, insert_id
+
         pic_id = self.make_pic("pic_budi", "Budi PIC")
-        admin2_id = self.op.req("post", "/api/users", json={
+        pic2_id = self.make_pic("pic_siti", "Siti PIC")
+
+        # Akun Admin tidak boleh dibuat, diubah, dipromosikan, atau dihapus melalui halaman web
+        admin_create = self.op.req("post", "/api/users", json={
             "username": "admin_kedua", "full_name": "Admin Kedua", "password": "rahasia123", "role": "admin",
         })
-        self.assertEqual(admin2_id.status_code, 201, admin2_id.json)
-        admin2_id = admin2_id.json["id"]
+        self.assertEqual(admin_create.status_code, 403, admin_create.json)
+
+        seed_admin_id = self.op.req("get", "/api/me").json["user"]["id"]
+        self.assertEqual(
+            self.op.req("put", f"/api/users/{seed_admin_id}", json={"full_name": "Admin Diubah"}).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.op.req("put", f"/api/users/{pic_id}", json={"role": "admin"}).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.op.req("delete", f"/api/users/{seed_admin_id}").status_code,
+            403,
+        )
+
+        # Simulasi akun Admin tambahan yang dibuat lewat sistem/DB langsung (bukan lewat web)
+        with self.app.app_context():
+            db = get_db()
+            admin_role_id = db.execute("SELECT id FROM roles WHERE name='admin'").fetchone()["id"]
+            admin2_id = insert_id(
+                db,
+                "INSERT INTO users(username,password_hash,full_name,role_id) VALUES (?,?,?,?)",
+                ("admin_kedua", generate_password_hash("rahasia123"), "Admin Kedua", admin_role_id),
+            )
+            db.commit()
+
+        self.assertEqual(
+            self.op.req("put", f"/api/users/{admin2_id}", json={"full_name": "Admin Kedua Rev"}).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.op.req("delete", f"/api/users/{admin2_id}").status_code,
+            403,
+        )
 
         bad_role = self.op.req("post", "/api/users", json={
             "username": "invalid_user", "full_name": "Invalid", "password": "rahasia123", "role": "user",
@@ -936,11 +987,11 @@ class FlowTest(unittest.TestCase):
         option_usernames = {row["username"] for row in pic_options}
         self.assertEqual(option_roles, {"admin", "pic"})
         self.assertIn(pic_id, option_ids)
+        self.assertIn(pic2_id, option_ids)
         self.assertIn(admin2_id, option_ids)
         self.assertNotIn("admin", option_usernames)
         self.assertNotIn(self.default_operator_id, option_ids)
 
-        seed_admin_id = self.op.req("get", "/api/me").json["user"]["id"]
         bad_seed_pic = operator.req("post", "/api/activities", json={
             "name": "PIC Administrator Ditolak", "activity_date": "2026-11-23", "activity_end_date": "2026-11-23",
             "location": "Bontang", "notes": "", "subcategory_id": self.konsumsi_sub(),
@@ -970,7 +1021,7 @@ class FlowTest(unittest.TestCase):
         self.assertFalse(pic_detail["permissions"]["can_view_history"])
         self.assertEqual(pic_client.req("put", f"/api/activities/{aid}", json={
             "name": "Kegiatan Diedit PIC", "activity_date": "2026-11-23", "activity_end_date": "2026-11-24",
-            "location": "Bontang", "notes": "", "pic_user_id": admin2_id,
+            "location": "Bontang", "notes": "", "pic_user_id": pic2_id,
         }).status_code, 200)
         cat_res = pic_client.req("post", "/api/categories", json={"name": "Kategori PIC", "code": ""})
         self.assertEqual(cat_res.status_code, 201, cat_res.json)
@@ -981,9 +1032,9 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(pic_client.req("get", f"/api/activities/{aid}/history").status_code, 403)
 
         # Akun PIC yang masih dipakai pada kegiatan tidak bisa dihapus langsung (409), tetapi dapat dinonaktifkan
-        self.assertEqual(self.op.req("delete", f"/api/users/{admin2_id}").status_code, 409)
-        self.assertEqual(self.op.req("put", f"/api/users/{admin2_id}", json={"is_active": False}).status_code, 200)
-        self.assertEqual(self.op.req("get", f"/api/activities/{aid}").json["pics"][0]["id"], admin2_id)
+        self.assertEqual(self.op.req("delete", f"/api/users/{pic2_id}").status_code, 409)
+        self.assertEqual(self.op.req("put", f"/api/users/{pic2_id}", json={"is_active": False}).status_code, 200)
+        self.assertEqual(self.op.req("get", f"/api/activities/{aid}").json["pics"][0]["id"], pic2_id)
 
     def test_operator_accesses_all_activities_and_can_manage_documents(self):
         pic = self.make_pic("amar", "Amar")

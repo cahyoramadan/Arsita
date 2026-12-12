@@ -186,7 +186,7 @@ export function AdminDocumentsPage() {
                 placeholder="Cari nama atau ketentuan dokumen..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="h-10 rounded-xl pl-10 text-[15px]"
+                className="h-10 rounded-xl pl-10 text-base md:text-[15px]"
               />
             </div>
           </div>
@@ -366,7 +366,7 @@ export function AdminDocumentsPage() {
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="h-10 rounded-xl text-[15px]"
+                className="h-10 rounded-xl text-base md:text-[15px]"
               />
             </div>
             <div className="space-y-1.5">
@@ -380,7 +380,7 @@ export function AdminDocumentsPage() {
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="rounded-xl text-[15px]"
+                className="rounded-xl text-base md:text-[15px]"
               />
               <p className="text-[13px] text-muted-foreground">
                 Jika dokumen hanya diperlukan dalam kondisi tertentu, tuliskan syaratnya di sini dan pilih Opsional.

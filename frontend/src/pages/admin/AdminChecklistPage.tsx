@@ -210,7 +210,7 @@ export function AdminChecklistPage() {
                     aria-label="Cari dokumen dari Kelola Dokumen"
                     value={pickerQuery}
                     onChange={(e) => setPickerQuery(e.target.value)}
-                    className="h-10 rounded-xl pl-10 text-sm"
+                    className="h-10 rounded-xl pl-10 text-base md:text-sm"
                   />
                 </div>
               </div>

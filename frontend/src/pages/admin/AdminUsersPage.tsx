@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import {
   Eye,
   EyeSlash,
+  LockSimple,
   PencilSimple,
   Plus,
   Trash,
@@ -38,8 +39,9 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ConfirmDialog, EmptyState, ErrorAlert, LoadingState } from '@/components/common/StatusUI';
 import type { User, UserRole } from '@/types/arsita';
 
-const ROLE_OPTIONS: { value: UserRole; label: string; hint: string }[] = [
-  { value: 'admin', label: 'Admin', hint: 'Akses penuh seluruh fitur, manajemen akun, log aktivitas, dan pilihan PIC.' },
+type ManagedRole = Exclude<UserRole, 'admin'>;
+
+const MANAGED_ROLE_OPTIONS: { value: ManagedRole; label: string; hint: string }[] = [
   { value: 'pic', label: 'PIC', hint: 'Kelola kegiatan, kategori & checklist, dokumen, dan muncul sebagai pilihan PIC.' },
   { value: 'operator', label: 'Operator', hint: 'Tambah kegiatan, pilih PIC, dan unggah dokumen tanpa menu pengelolaan admin.' },
 ];
@@ -55,7 +57,7 @@ function roleBadgeClass(role: UserRole): string {
 }
 
 export function AdminUsersPage() {
-  const { user: currentUser, setUser: setCurrentUser, setCrumbs } = useAuth();
+  const { user: currentUser, setCrumbs } = useAuth();
   const { toast } = useToast();
 
   const [users, setUsers] = useState<User[]>([]);
@@ -67,7 +69,7 @@ export function AdminUsersPage() {
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
-  const [role, setRole] = useState<UserRole>('operator');
+  const [role, setRole] = useState<ManagedRole>('operator');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [userActive, setUserActive] = useState(true);
@@ -109,10 +111,11 @@ export function AdminUsersPage() {
   );
 
   function openForm(u?: User) {
+    if (u?.role === 'admin') return;
     setEditingUser(u ?? null);
     setUsername(u?.username || '');
     setFullName(u?.full_name || '');
-    setRole(u?.role || 'operator');
+    setRole(u?.role === 'pic' ? 'pic' : 'operator');
     setPassword('');
     setShowPassword(false);
     setUserActive(u ? Boolean(u.is_active) : true);
@@ -122,6 +125,7 @@ export function AdminUsersPage() {
 
   async function saveUser(e: FormEvent) {
     e.preventDefault();
+    if (editingUser?.role === 'admin') return;
     setFormError('');
     setSaving(true);
     try {
@@ -132,9 +136,6 @@ export function AdminUsersPage() {
           is_active: userActive,
           password: password || undefined,
         });
-        if (currentUser && editingUser.id === currentUser.id) {
-          setCurrentUser({ ...currentUser, full_name: fullName.trim() });
-        }
       } else {
         await api.post('/api/users', {
           username,
@@ -172,8 +173,7 @@ export function AdminUsersPage() {
   if (loading) return <LoadingState label="Memuat daftar akun..." />;
   if (error) return <ErrorAlert message={error} />;
 
-  const isEditingSelf = Boolean(editingUser && currentUser && editingUser.id === currentUser.id);
-  const selectedRoleInfo = ROLE_OPTIONS.find((opt) => opt.value === role);
+  const selectedRoleInfo = MANAGED_ROLE_OPTIONS.find((opt) => opt.value === role);
 
   return (
     <div className="page-enter w-full space-y-5">
@@ -181,7 +181,7 @@ export function AdminUsersPage() {
         <div className="min-w-0">
           <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Manajemen Akun</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Kelola akun peran Admin, PIC, dan Operator. Akun aktif berstatus Admin dan PIC otomatis muncul sebagai pilihan PIC kegiatan.
+            Kelola akun peran PIC dan Operator. Akun Admin hanya dikelola melalui sistem dan tidak dapat dibuat atau diubah dari halaman web.
           </p>
         </div>
         <Button
@@ -218,13 +218,19 @@ export function AdminUsersPage() {
         {filteredUsers.length === 0 ? (
           <EmptyState
             title="Belum ada akun pada peran ini"
-            hint="Tambahkan akun baru atau pilih filter peran lain untuk melihat daftar pengguna."
+            hint={
+              roleFilter === 'admin'
+                ? 'Akun Admin hanya dapat dikelola melalui konfigurasi sistem.'
+                : 'Tambahkan akun PIC atau Operator baru, atau pilih filter peran lain untuk melihat daftar pengguna.'
+            }
             icon={<UsersThree className="size-6" weight="duotone" aria-hidden="true" />}
             action={
-              <Button type="button" className="min-h-10 rounded-full px-5" onClick={() => openForm()}>
-                <Plus className="size-4" weight="bold" aria-hidden="true" />
-                <span>Tambah Akun</span>
-              </Button>
+              roleFilter !== 'admin' ? (
+                <Button type="button" className="min-h-10 rounded-full px-5" onClick={() => openForm()}>
+                  <Plus className="size-4" weight="bold" aria-hidden="true" />
+                  <span>Tambah Akun</span>
+                </Button>
+              ) : undefined
             }
           />
         ) : (
@@ -233,6 +239,7 @@ export function AdminUsersPage() {
             <div className="divide-y divide-border/75 md:hidden">
               {filteredUsers.map((u) => {
                 const isSelf = u.id === currentUser?.id;
+                const isAdminAccount = u.role === 'admin';
                 return (
                   <article key={u.id} className="space-y-3 p-4">
                     <div className="flex items-start justify-between gap-3">
@@ -270,17 +277,22 @@ export function AdminUsersPage() {
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="min-h-10 flex-1 rounded-full text-sm font-semibold"
-                        onClick={() => openForm(u)}
-                      >
-                        <PencilSimple className="size-4" weight="duotone" aria-hidden="true" />
-                        <span>Edit Akun</span>
-                      </Button>
-                      {!isSelf && (
+                    {isAdminAccount ? (
+                      <div className="flex items-center gap-1.5 rounded-xl bg-muted/55 px-3 py-2 text-xs font-medium text-muted-foreground">
+                        <LockSimple className="size-3.5 shrink-0" weight="duotone" aria-hidden="true" />
+                        <span>Akun Admin dikelola sistem dan tidak dapat diubah di web</span>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="min-h-10 flex-1 rounded-full text-sm font-semibold"
+                          onClick={() => openForm(u)}
+                        >
+                          <PencilSimple className="size-4" weight="duotone" aria-hidden="true" />
+                          <span>Edit Akun</span>
+                        </Button>
                         <Button
                           type="button"
                           variant="outline"
@@ -290,8 +302,8 @@ export function AdminUsersPage() {
                           <Trash className="size-4" weight="duotone" aria-hidden="true" />
                           <span>Hapus</span>
                         </Button>
-                      )}
-                    </div>
+                      </div>
+                    )}
                   </article>
                 );
               })}
@@ -307,12 +319,13 @@ export function AdminUsersPage() {
                     <TableHead className="w-[120px]">Peran</TableHead>
                     <TableHead className="w-[145px] text-center">Kegiatan Dibuat</TableHead>
                     <TableHead className="w-[120px] text-center">Status</TableHead>
-                    <TableHead className="w-[112px] text-center">Aksi</TableHead>
+                    <TableHead className="w-[128px] text-center">Aksi</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {filteredUsers.map((u) => {
                     const isSelf = u.id === currentUser?.id;
+                    const isAdminAccount = u.role === 'admin';
                     return (
                       <TableRow key={u.id} className="cv-row">
                         <TableCell>
@@ -349,19 +362,27 @@ export function AdminUsersPage() {
                           </Badge>
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-center">
-                          <div className="inline-flex items-center gap-1">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              className="size-9 rounded-full"
-                              title="Edit akun"
-                              aria-label={`Edit ${u.full_name}`}
-                              onClick={() => openForm(u)}
+                          {isAdminAccount ? (
+                            <span
+                              title="Akun Admin dikelola melalui sistem dan tidak dapat diubah di web"
+                              className="inline-flex items-center gap-1 rounded-full bg-muted/75 px-2.5 py-1 text-xs font-medium text-muted-foreground"
                             >
-                              <PencilSimple className="size-4" weight="duotone" aria-hidden="true" />
-                            </Button>
-                            {!isSelf && (
+                              <LockSimple className="size-3.5 shrink-0" weight="duotone" aria-hidden="true" />
+                              <span>Terkunci</span>
+                            </span>
+                          ) : (
+                            <div className="inline-flex items-center gap-1">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="size-9 rounded-full"
+                                title="Edit akun"
+                                aria-label={`Edit ${u.full_name}`}
+                                onClick={() => openForm(u)}
+                              >
+                                <PencilSimple className="size-4" weight="duotone" aria-hidden="true" />
+                              </Button>
                               <Button
                                 type="button"
                                 variant="ghost"
@@ -373,8 +394,8 @@ export function AdminUsersPage() {
                               >
                                 <Trash className="size-4" weight="duotone" aria-hidden="true" />
                               </Button>
-                            )}
-                          </div>
+                            </div>
+                          )}
                         </TableCell>
                       </TableRow>
                     );
@@ -387,7 +408,7 @@ export function AdminUsersPage() {
       </Card>
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="rounded-2xl sm:max-w-md">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="font-display text-xl font-bold">
               {editingUser ? 'Edit Akun' : 'Tambah Akun'}
@@ -395,7 +416,7 @@ export function AdminUsersPage() {
             <DialogDescription className="text-sm">
               {editingUser
                 ? `Perbarui data akun @${editingUser.username}.`
-                : 'Buat akun baru dan tentukan perannya di ARSITA.'}
+                : 'Buat akun PIC atau Operator baru untuk mengakses ARSITA.'}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={saveUser} className="space-y-4">
@@ -412,7 +433,7 @@ export function AdminUsersPage() {
                   placeholder="Contoh: nama.pengguna"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  className="h-10 rounded-xl font-mono text-sm"
+                  className="h-10 rounded-xl font-mono text-base md:text-sm"
                 />
               </div>
             )}
@@ -427,7 +448,7 @@ export function AdminUsersPage() {
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                className="h-10 rounded-xl text-[15px]"
+                className="h-10 rounded-xl text-base md:text-[15px]"
               />
             </div>
             <div className="space-y-1.5">
@@ -436,14 +457,13 @@ export function AdminUsersPage() {
               </Label>
               <Select
                 value={role}
-                onValueChange={(v) => setRole(v as UserRole)}
-                disabled={isEditingSelf}
+                onValueChange={(v) => setRole(v as ManagedRole)}
               >
                 <SelectTrigger id="user-role" className="h-10 w-full rounded-xl text-sm">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {ROLE_OPTIONS.map((opt) => (
+                  {MANAGED_ROLE_OPTIONS.map((opt) => (
                     <SelectItem key={opt.value} value={opt.value}>
                       {opt.label}
                     </SelectItem>
@@ -467,7 +487,7 @@ export function AdminUsersPage() {
                   placeholder="Minimal 8 karakter"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="h-10 rounded-xl pr-11 text-[15px]"
+                  className="h-10 rounded-xl pr-11 text-base md:text-[15px]"
                 />
                 <button
                   type="button"
@@ -484,7 +504,7 @@ export function AdminUsersPage() {
                 </button>
               </div>
             </div>
-            {editingUser && !isEditingSelf && (
+            {editingUser && (
               <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium">
                 <Checkbox
                   checked={userActive}

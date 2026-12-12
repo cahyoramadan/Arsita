@@ -211,7 +211,7 @@ export function ActivitiesPage() {
                 maxLength={100}
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                className="h-10 rounded-xl pl-10 text-[15px]"
+                className="h-10 rounded-xl pl-10 text-base md:text-[15px]"
               />
             </div>
           </div>
@@ -225,7 +225,7 @@ export function ActivitiesPage() {
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="h-10 rounded-xl text-sm"
+              className="h-10 rounded-xl text-base md:text-sm"
             />
           </div>
 
@@ -238,7 +238,7 @@ export function ActivitiesPage() {
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="h-10 rounded-xl text-sm"
+              className="h-10 rounded-xl text-base md:text-sm"
             />
           </div>
 

@@ -99,6 +99,7 @@ def role_required(*roles):
 
 
 ALL_ROLES = ("admin", "pic", "operator")
+WEB_MANAGEABLE_ROLES = ("pic", "operator")
 PIC_ASSIGNABLE_ROLES = ("admin", "pic")
 
 admin_required = role_required("admin")

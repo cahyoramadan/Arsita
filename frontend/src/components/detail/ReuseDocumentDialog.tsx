@@ -172,7 +172,7 @@ export function ReuseDocumentDialog({
                 aria-label="Cari dokumen arsip"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="h-10 rounded-xl pl-10 text-sm"
+                className="h-10 rounded-xl pl-10 text-base md:text-sm"
               />
             </div>
 

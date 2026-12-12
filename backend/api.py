@@ -7,7 +7,7 @@ from flask import Blueprint, current_app, g, jsonify, request, send_file, sessio
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import auth, folders, services
-from .auth import (ALL_ROLES, PIC_ASSIGNABLE_ROLES, activity_creator_required, admin_required,
+from .auth import (ALL_ROLES, PIC_ASSIGNABLE_ROLES, WEB_MANAGEABLE_ROLES, activity_creator_required, admin_required,
                    can_access_activity, can_delete_document, can_manage_activities, can_upload,
                    can_view_history, csrf_token, login_required, manager_required)
 from .db import get_db, insert_id, now_iso
@@ -398,8 +398,10 @@ def create_user():
     if not isinstance(password, str) or len(password) < 8:
         raise ApiError("Password minimal 8 karakter.", 400, "password")
     role = data.get("role", "operator")
-    if role not in ALL_ROLES:
-        raise ApiError("Peran akun harus Admin, PIC, atau Operator.", 400, "role")
+    if role == "admin":
+        raise ApiError("Akun Admin tidak dapat dibuat melalui halaman web.", 403, "role")
+    if role not in WEB_MANAGEABLE_ROLES:
+        raise ApiError("Peran akun harus PIC atau Operator.", 400, "role")
     db = get_db()
     if db.execute("SELECT 1 FROM users WHERE lower(username)=lower(?)", (username,)).fetchone():
         raise ApiError("Username sudah digunakan.", 409, "username")
@@ -413,14 +415,6 @@ def create_user():
     return jsonify({"id": uid}), 201
 
 
-def _other_active_admin_exists(db, exclude_uid):
-    return bool(db.execute(
-        "SELECT 1 FROM users u JOIN roles r ON r.id=u.role_id "
-        "WHERE r.name='admin' AND u.is_active=1 AND u.id != ? LIMIT 1",
-        (exclude_uid,),
-    ).fetchone())
-
-
 @bp.put("/users/<int:uid>")
 @admin_required
 def update_user(uid):
@@ -428,19 +422,19 @@ def update_user(uid):
     db = get_db()
     u = row_or_404(db, "SELECT u.*, r.name AS role_name FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?",
                    (uid,), "Pengguna tidak ditemukan.")
+    if u["role_name"] == "admin":
+        raise ApiError("Akun Admin tidak dapat diubah melalui halaman web.", 403)
     full_name = text(data, "full_name", "Nama lengkap", 100) if "full_name" in data else u["full_name"]
     new_role = data.get("role", u["role_name"])
-    if new_role not in ALL_ROLES:
-        raise ApiError("Peran akun harus Admin, PIC, atau Operator.", 400, "role")
+    if new_role == "admin":
+        raise ApiError("Peran akun tidak dapat diubah menjadi Admin melalui halaman web.", 403, "role")
+    if new_role not in WEB_MANAGEABLE_ROLES:
+        raise ApiError("Peran akun harus PIC atau Operator.", 400, "role")
     is_active = u["is_active"]
     if "is_active" in data:
         is_active = 1 if data["is_active"] else 0
     if uid == g.user["id"] and not is_active:
         raise ApiError("Anda tidak dapat menonaktifkan akun sendiri.", 400)
-    if uid == g.user["id"] and new_role != "admin":
-        raise ApiError("Anda tidak dapat mengubah peran akun sendiri dari Admin.", 400, "role")
-    if u["role_name"] == "admin" and (new_role != "admin" or not is_active) and not _other_active_admin_exists(db, uid):
-        raise ApiError("Minimal harus ada satu akun Admin yang aktif.", 400)
     pw_hash = u["password_hash"]
     if data.get("password"):
         pw = data["password"]
@@ -466,10 +460,10 @@ def delete_user(uid):
     u = row_or_404(db, "SELECT u.*, r.name AS role_name, r.label AS role_label "
                        "FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?",
                    (uid,), "Pengguna tidak ditemukan.")
+    if u["role_name"] == "admin":
+        raise ApiError("Akun Admin tidak dapat dihapus melalui halaman web.", 403)
     if uid == g.user["id"]:
         raise ApiError("Anda tidak dapat menghapus akun sendiri.", 400)
-    if u["role_name"] == "admin" and not _other_active_admin_exists(db, uid):
-        raise ApiError("Minimal harus ada satu akun Admin yang aktif.", 400)
     if db.execute("SELECT 1 FROM activities WHERE pic_user_id=? LIMIT 1", (uid,)).fetchone():
         raise ApiError(
             "Akun masih tercatat sebagai PIC pada kegiatan. Nonaktifkan akun atau ubah PIC kegiatan terlebih dahulu.",
@@ -570,7 +564,7 @@ def create_category():
 def update_category(cid):
     data = body()
     db = get_db()
-    category = row_or_404(db, "SELECT icon_key FROM categories WHERE id=?", (cid,), "Kategori tidak ditemukan.")
+    category = row_or_404(db, "SELECT name, icon_key FROM categories WHERE id=?", (cid,), "Kategori tidak ditemukan.")
     name = text(data, "name", "Nama kategori", 150)
     code = _category_code(data)
     icon_key = text(data, "icon_key", "Ikon kategori", 30, required=False) if "icon_key" in data else category["icon_key"]
@@ -584,6 +578,9 @@ def update_category(cid):
     services.log_history(db, None, None, name, "category_update", g.user,
                          entity_type="category", category_name=name, detail=f"Kode {code}" if code else "")
     db.commit()
+    if name != category["name"]:
+        for sub_row in db.execute("SELECT id FROM subcategories WHERE category_id=?", (cid,)).fetchall():
+            _resync_subcategory(db, sub_row["id"], g.user)
     return jsonify({"ok": True})
 
 
@@ -647,13 +644,15 @@ def create_subcategory(cid):
 def update_subcategory(sid):
     data = body()
     db = get_db()
-    sub = row_or_404(db, "SELECT s.id, c.name AS cat_name FROM subcategories s JOIN categories c ON c.id=s.category_id WHERE s.id=?",
+    sub = row_or_404(db, "SELECT s.id, s.name, c.name AS cat_name FROM subcategories s JOIN categories c ON c.id=s.category_id WHERE s.id=?",
                      (sid,), "Subkategori tidak ditemukan.")
     name = text(data, "name", "Nama subkategori", 200)
     db.execute("UPDATE subcategories SET name=?, updated_at=? WHERE id=?", (name, now_iso(), sid))
     services.log_history(db, None, None, name, "subcategory_update", g.user,
                          entity_type="subcategory", subcategory_name=name, category_name=sub["cat_name"])
     db.commit()
+    if name != sub["name"]:
+        _resync_subcategory(db, sid, g.user)
     return jsonify({"ok": True})
 
 
@@ -1010,8 +1009,11 @@ def update_activity(aid):
         raise
     for old_key in old_keys:
         services.safe_delete(old_key)
-    # nama/tanggal berubah atau berkas dipindahkan -> nama file PDF gabungan ikut diperbarui
-    if (act["name"], act["activity_date"], act["activity_end_date"]) != (name, adate, end_date) or old_keys:
+    # nama/tanggal/tempat/PIC berubah atau berkas dipindahkan -> cover & nama file PDF gabungan ikut diperbarui
+    cover_changed = (
+        act["name"], act["activity_date"], act["activity_end_date"], act["location"], act["pic_user_id"],
+    ) != (name, adate, end_date, location, pic_user_id)
+    if cover_changed or old_keys:
         services.rebuild_merged(db, aid, g.user)
     return jsonify({"ok": True})
 

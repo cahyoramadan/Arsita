@@ -66,6 +66,8 @@ export function TextEditorDialog({
   const editableRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const savedRangeRef = useRef<Range | null>(null);
+  const onOpenChangeRef = useRef(onOpenChange);
+  onOpenChangeRef.current = onOpenChange;
 
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -99,7 +101,7 @@ export function TextEditorDialog({
         } catch (err) {
           if (active) {
             toast(err instanceof Error ? err.message : 'Gagal memuat isi editor.', 'err');
-            onOpenChange(false);
+            onOpenChangeRef.current(false);
           }
         } finally {
           if (active) setLoading(false);
@@ -117,7 +119,7 @@ export function TextEditorDialog({
     return () => {
       active = false;
     };
-  }, [open, item, toast, onOpenChange]);
+  }, [open, item, toast]);
 
   function captureSelection() {
     const editable = editableRef.current;

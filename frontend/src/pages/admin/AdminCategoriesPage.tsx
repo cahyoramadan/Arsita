@@ -391,7 +391,7 @@ export function AdminCategoriesPage() {
                 required
                 value={catName}
                 onChange={(e) => setCatName(e.target.value)}
-                className="h-10 rounded-xl text-[15px]"
+                className="h-10 rounded-xl text-base md:text-[15px]"
               />
             </div>
             <div className="space-y-1.5">
@@ -405,7 +405,7 @@ export function AdminCategoriesPage() {
                 maxLength={7}
                 value={catCode}
                 onChange={(e) => setCatCode(e.target.value.replace(/\D/g, '').slice(0, 7))}
-                className="h-10 rounded-xl font-mono text-sm"
+                className="h-10 rounded-xl font-mono text-base md:text-sm"
               />
               <p className="text-[13px] text-muted-foreground">Opsional, angka maksimal 7 digit (mis. 521211).</p>
             </div>
@@ -456,7 +456,7 @@ export function AdminCategoriesPage() {
       </Dialog>
 
       <Dialog open={subDialogOpen} onOpenChange={setSubDialogOpen}>
-        <DialogContent className="rounded-2xl sm:max-w-md">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="font-display text-xl font-bold">
               {editingSub ? 'Edit Subkategori' : `Tambah Subkategori (${parentCat?.name || ''})`}
@@ -476,7 +476,7 @@ export function AdminCategoriesPage() {
                 required
                 value={subName}
                 onChange={(e) => setSubName(e.target.value)}
-                className="h-10 rounded-xl text-[15px]"
+                className="h-10 rounded-xl text-base md:text-[15px]"
               />
             </div>
             <DialogFooter className="gap-2 pt-2">

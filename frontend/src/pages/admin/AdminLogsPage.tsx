@@ -194,7 +194,7 @@ export function AdminLogsPage() {
                   setQ(e.target.value);
                   setCurrentPage(1);
                 }}
-                className="h-10 rounded-xl pl-10 text-[15px]"
+                className="h-10 rounded-xl pl-10 text-base md:text-[15px]"
               />
             </div>
           </div>
@@ -261,7 +261,7 @@ export function AdminLogsPage() {
                 setDateFrom(e.target.value);
                 setCurrentPage(1);
               }}
-              className="h-10 rounded-xl text-sm"
+              className="h-10 rounded-xl text-base md:text-sm"
             />
           </div>
 
@@ -278,7 +278,7 @@ export function AdminLogsPage() {
                   setDateTo(e.target.value);
                   setCurrentPage(1);
                 }}
-                className="h-10 rounded-xl text-sm"
+                className="h-10 rounded-xl text-base md:text-sm"
               />
               {hasFilter && (
                 <Button

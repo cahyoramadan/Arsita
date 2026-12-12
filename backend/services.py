@@ -19,6 +19,7 @@ from pypdf import PdfReader, PdfWriter
 from . import folders
 from .db import insert_id, now_iso
 from .errors import ApiError
+from .pdf_templates import build_cover_and_dividers_pdf
 from .storage import StorageError, StorageObjectNotFound, get_storage
 
 _merge_lock = Lock()
@@ -1033,7 +1034,16 @@ def rebuild_merged(db, activity_id, user=None):
     Return dict {"merged": bool, "error": str|None}. Tidak melempar exception ke pemanggil.
     """
     with _merge_lock:
-        act = db.execute("SELECT * FROM activities WHERE id=?", (activity_id,)).fetchone()
+        act = db.execute(
+            "SELECT a.*, s.name AS sub_name, s.is_default AS sub_is_default, "
+            "c.name AS cat_name, c.code AS cat_code, u.full_name AS pic_full_name "
+            "FROM activities a "
+            "JOIN subcategories s ON s.id=a.subcategory_id "
+            "JOIN categories c ON c.id=s.category_id "
+            "LEFT JOIN users u ON u.id=a.pic_user_id "
+            "WHERE a.id=?",
+            (activity_id,),
+        ).fetchone()
         if act is None:
             return {"merged": False, "error": None}
         prog = compute_progress(db, [activity_id])[activity_id]
@@ -1057,21 +1067,50 @@ def rebuild_merged(db, activity_id, user=None):
                              (act["subcategory_id"],)):
             d = docs.get(it["id"])
             if d is not None:
-                parts.append((it["name"], d))
+                parts.append((it, d))
 
         new_key = new_merged_key(act)
         try:
-            writer = PdfWriter()
-            total_pages = 0
-            for name, d in parts:
+            loaded_parts = []
+            divider_items = []
+            for it, d in parts:
                 key = document_storage_key(activity_id, d["stored_name"])
                 try:
                     raw = get_storage().get(key)
                 except StorageObjectNotFound:
-                    raise ApiError(f"File dokumen '{name}' tidak ditemukan di penyimpanan.", 500)
-                before = len(writer.pages)
-                writer.append(PdfReader(io.BytesIO(raw), strict=False), outline_item=name)
-                total_pages += len(writer.pages) - before
+                    raise ApiError(f"File dokumen '{it['name']}' tidak ditemukan di penyimpanan.", 500)
+                reader = PdfReader(io.BytesIO(raw), strict=False)
+                item_pages = len(reader.pages)
+                loaded_parts.append((it["name"], reader))
+                divider_items.append({
+                    "name": it["name"],
+                    "kind": it["kind"],
+                    "page_count": item_pages,
+                })
+
+            cover_meta = {
+                "name": act["name"],
+                "activity_date": act["activity_date"],
+                "activity_end_date": act["activity_end_date"],
+                "location": act["location"],
+                "category_name": act["cat_name"],
+                "subcategory_name": act["sub_name"],
+                "is_default_sub": bool(act["sub_is_default"]),
+                "pic_names": act["pic_full_name"] or "-",
+            }
+            tpl_bytes = build_cover_and_dividers_pdf(cover_meta, divider_items)
+            tpl_reader = PdfReader(io.BytesIO(tpl_bytes), strict=False)
+
+            writer = PdfWriter()
+            # Halaman 1: Sampul Laporan Kegiatan
+            writer.append(tpl_reader, pages=[0], outline_item="Sampul Laporan")
+            # Diikuti pasangan: Pemisah Dokumen i -> Halaman PDF Dokumen i
+            for idx, (doc_name, doc_reader) in enumerate(loaded_parts):
+                writer.append(tpl_reader, pages=[idx + 1], outline_item=f"{idx + 1}. {doc_name}")
+                writer.append(doc_reader)
+
+            writer.compress_identical_objects(remove_duplicates=True, remove_unreferenced=True)
+            total_pages = len(writer.pages)
             buf = io.BytesIO()
             writer.write(buf)
             data = buf.getvalue()
