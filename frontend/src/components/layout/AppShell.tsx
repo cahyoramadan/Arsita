@@ -12,18 +12,16 @@ import {
   House,
   ListBullets,
   MagnifyingGlass,
-  Moon,
   SignOut,
-  Sun,
   UserGear,
   UsersThree,
 } from '@phosphor-icons/react';
 import { api, ApiError } from '@/lib/api';
 import { initials } from '@/lib/format';
 import { useAuth } from '@/context/AuthContext';
-import { useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
 import { useWelcomeMotion } from '@/context/WelcomeMotionContext';
+import { ThemeToggleSwitch } from '@/components/layout/ThemeToggleSwitch';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
@@ -600,29 +598,6 @@ function EditProfileDialog({ open, onOpenChange }: { open: boolean; onOpenChange
   );
 }
 
-function HeaderThemeToggle() {
-  const { theme, toggleTheme } = useTheme();
-  const isDark = theme === 'dark';
-
-  return (
-    <Button
-      type="button"
-      variant="outline"
-      onClick={toggleTheme}
-      aria-label={isDark ? 'Ganti ke mode terang' : 'Ganti ke mode gelap'}
-      aria-pressed={isDark}
-      className="min-h-10 gap-2 rounded-full border-border/80 bg-card px-3.5 text-sm font-medium text-foreground shadow-xs hover:bg-muted"
-    >
-      {isDark ? (
-        <Sun className="size-[18px] text-[var(--status-orange)]" weight="duotone" aria-hidden="true" />
-      ) : (
-        <Moon className="size-[18px] text-primary" weight="duotone" aria-hidden="true" />
-      )}
-      <span className="hidden sm:inline">{isDark ? 'Mode Terang' : 'Mode Gelap'}</span>
-    </Button>
-  );
-}
-
 export function AppShell({ children }: { children: ReactNode }) {
   const { user, crumbs, isOperator } = useAuth();
   const canEditProfile = isOperator;
@@ -733,7 +708,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </form>
 
           <div className="flex shrink-0 items-center">
-            <HeaderThemeToggle />
+            <ThemeToggleSwitch />
           </div>
         </header>
         </ShellReveal>

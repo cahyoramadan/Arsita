@@ -34,6 +34,7 @@ import {
   KindBadge,
   LoadingState,
 } from '@/components/common/StatusUI';
+import { MotionActionWrap, PageReveal } from '@/components/common/MotionPrimitives';
 import type { CatalogDocument, DocumentFormat, DocumentKind } from '@/types/arsita';
 
 export function AdminDocumentsPage() {
@@ -144,24 +145,29 @@ export function AdminDocumentsPage() {
   const hasFilter = Boolean(query.trim() || kindFilter !== 'all' || formatFilter !== 'all');
 
   return (
-    <div className="page-enter w-full space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Kelola Dokumen</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Buat dan tinjau daftar dokumen dalam satu katalog untuk dipetakan pada checklist subkategori.
-          </p>
+    <div className="w-full space-y-5">
+      <PageReveal delay={0}>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Kelola Dokumen</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Buat dan tinjau daftar dokumen dalam satu katalog untuk dipetakan pada checklist subkategori.
+            </p>
+          </div>
+          <MotionActionWrap>
+            <Button
+              type="button"
+              className="min-h-11 rounded-full px-5 text-sm font-semibold"
+              onClick={() => openForm()}
+            >
+              <Plus className="size-4" weight="bold" aria-hidden="true" />
+              <span>Dokumen Baru</span>
+            </Button>
+          </MotionActionWrap>
         </div>
-        <Button
-          type="button"
-          className="min-h-11 rounded-full px-5 text-sm font-semibold"
-          onClick={() => openForm()}
-        >
-          <Plus className="size-4" weight="bold" aria-hidden="true" />
-          <span>Dokumen Baru</span>
-        </Button>
-      </div>
+      </PageReveal>
 
+      <PageReveal delay={0.05} className="space-y-4">
       <div className="flex items-start gap-2.5 rounded-2xl border border-primary/20 bg-accent/65 px-4 py-3 text-[13px] text-accent-foreground">
         <Info className="mt-0.5 size-4 shrink-0" weight="duotone" aria-hidden="true" />
         <span>
@@ -240,7 +246,9 @@ export function AdminDocumentsPage() {
           </div>
         </div>
       </Card>
+      </PageReveal>
 
+      <PageReveal delay={0.1} className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-display text-lg font-bold text-foreground">Daftar dokumen katalog</h2>
@@ -288,7 +296,7 @@ export function AdminDocumentsPage() {
           {filtered.map((doc) => {
             const inUse = doc.subcategory_count > 0;
             return (
-              <Card key={doc.id} className="cv-row p-4 sm:p-5">
+              <Card key={doc.id} className="arsita-hover-card cv-row p-4 sm:p-5">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="flex min-w-0 items-start gap-3.5">
                     <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
@@ -342,6 +350,7 @@ export function AdminDocumentsPage() {
           })}
         </div>
       )}
+      </PageReveal>
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-xl">

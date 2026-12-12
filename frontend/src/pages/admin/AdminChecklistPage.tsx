@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   ArrowDown,
   ArrowUp,
@@ -27,6 +28,7 @@ import {
   KindBadge,
   LoadingState,
 } from '@/components/common/StatusUI';
+import { ARSITA_FAST_SPRING, MotionActionWrap, PageReveal } from '@/components/common/MotionPrimitives';
 import type { CatalogDocument, ChecklistItem, SubcategoryInfo } from '@/types/arsita';
 
 export function AdminChecklistPage() {
@@ -34,6 +36,7 @@ export function AdminChecklistPage() {
   const sid = Number(id);
   const { setCrumbs, refreshNav } = useAuth();
   const { toast } = useToast();
+  const reduced = useReducedMotion();
 
   const [sub, setSub] = useState<SubcategoryInfo | null>(null);
   const [items, setItems] = useState<ChecklistItem[]>([]);
@@ -133,37 +136,44 @@ export function AdminChecklistPage() {
   if (error || !sub) return <ErrorAlert message={error || 'Subkategori tidak ditemukan.'} />;
 
   return (
-    <div className="page-enter w-full space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Checklist: {sub.name}</h1>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <span>{sub.category_name}</span>
-            {sub.category_code && (
-              <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-[13px] font-medium text-foreground">
-                {sub.category_code}
-              </span>
-            )}
-            <span aria-hidden="true">·</span>
-            <span>Urutan di bawah menentukan urutan halaman pada PDF gabungan.</span>
+    <div className="w-full space-y-5">
+      <PageReveal delay={0}>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Checklist: {sub.name}</h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <span>{sub.category_name}</span>
+              {sub.category_code && (
+                <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-[13px] font-medium text-foreground">
+                  {sub.category_code}
+                </span>
+              )}
+              <span aria-hidden="true">·</span>
+              <span>Urutan di bawah menentukan urutan halaman pada PDF gabungan.</span>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <MotionActionWrap>
+              <Button asChild variant="outline" className="min-h-10 rounded-full px-4 text-sm font-semibold">
+                <Link to={`/sub/${sid}`}>
+                  <FolderOpen className="size-4" weight="duotone" aria-hidden="true" />
+                  <span>Lihat kegiatan</span>
+                </Link>
+              </Button>
+            </MotionActionWrap>
+            <MotionActionWrap>
+              <Button asChild variant="secondary" className="min-h-10 rounded-full px-4 text-sm font-semibold">
+                <Link to="/admin/dokumen">
+                  <FileText className="size-4" weight="duotone" aria-hidden="true" />
+                  <span>Kelola Dokumen</span>
+                </Link>
+              </Button>
+            </MotionActionWrap>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button asChild variant="outline" className="min-h-10 rounded-full px-4 text-sm font-semibold">
-            <Link to={`/sub/${sid}`}>
-              <FolderOpen className="size-4" weight="duotone" aria-hidden="true" />
-              <span>Lihat kegiatan</span>
-            </Link>
-          </Button>
-          <Button asChild variant="secondary" className="min-h-10 rounded-full px-4 text-sm font-semibold">
-            <Link to="/admin/dokumen">
-              <FileText className="size-4" weight="duotone" aria-hidden="true" />
-              <span>Kelola Dokumen</span>
-            </Link>
-          </Button>
-        </div>
-      </div>
+      </PageReveal>
 
+      <PageReveal delay={0.05} className="space-y-4">
       <div className="flex items-start gap-2.5 rounded-2xl border border-primary/20 bg-accent/65 px-4 py-3 text-[13px] text-accent-foreground">
         <Info className="mt-0.5 size-4 shrink-0" weight="duotone" aria-hidden="true" />
         <span>
@@ -277,7 +287,9 @@ export function AdminChecklistPage() {
           </Popover>
         </div>
       </Card>
+      </PageReveal>
 
+      <PageReveal delay={0.1} className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-display text-lg font-bold text-foreground">Daftar dokumen checklist</h2>
@@ -312,7 +324,16 @@ export function AdminChecklistPage() {
       ) : (
         <div className="space-y-3">
           {items.map((it, idx) => (
-            <Card key={it.id} className="cv-row p-4 sm:p-5">
+            <motion.div
+              key={it.id}
+              layout={reduced ? undefined : 'position'}
+              transition={
+                reduced
+                  ? { duration: 0 }
+                  : { layout: { ...ARSITA_FAST_SPRING, stiffness: 420, damping: 32 } }
+              }
+            >
+            <Card className="arsita-hover-card cv-row p-4 sm:p-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 items-start gap-3.5">
                   <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 font-mono text-sm font-bold tabular-nums text-primary">
@@ -357,9 +378,11 @@ export function AdminChecklistPage() {
                 </div>
               </div>
             </Card>
+            </motion.div>
           ))}
         </div>
       )}
+      </PageReveal>
     </div>
   );
 }

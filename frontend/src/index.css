@@ -615,10 +615,42 @@
   contain-intrinsic-size: auto 56px;
 }
 
-html.theme-switching *:not([data-slot="switch"]):not([data-slot="switch-thumb"]),
+html.theme-switching *:not([data-slot="switch"]):not([data-slot="switch-thumb"]):not([data-slot="theme-switch"]):not([data-slot="theme-switch"] *),
 html.theme-switching *::before,
 html.theme-switching *::after {
   transition: none !important;
+}
+
+/* Organic 2-wave liquid theme transition (View Transitions API) */
+html.theme-wave-active .arsita-theme-switch-vt {
+  view-transition-name: arsita-theme-switch;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+}
+
+::view-transition-group(arsita-theme-switch) {
+  z-index: 20;
+  animation: none;
+}
+
+::view-transition-old(arsita-theme-switch) {
+  display: none;
+}
+
+::view-transition-new(arsita-theme-switch) {
+  animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

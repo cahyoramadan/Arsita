@@ -35,8 +35,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ConfirmDialog, EmptyState, ErrorAlert, LoadingState } from '@/components/common/StatusUI';
+import { MotionActionWrap, MotionPillButton, PageReveal } from '@/components/common/MotionPrimitives';
 import type { PicContact, User, UserRole } from '@/types/arsita';
 
 function roleBadgeClass(role: UserRole): string {
@@ -227,15 +227,18 @@ export function AdminUsersPage() {
   if (error) return <ErrorAlert message={error} />;
 
   return (
-    <div className="page-enter w-full space-y-6">
-      <div>
-        <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Manajemen Akun & PIC</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Kelola akun login Operator dan data PIC penanggung jawab kegiatan. Akun Admin dikelola melalui sistem, sedangkan PIC adalah data referensi (bukan akun login).
-        </p>
-      </div>
+    <div className="w-full space-y-6">
+      <PageReveal delay={0}>
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Manajemen Akun & PIC</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Kelola akun login Operator dan data PIC penanggung jawab kegiatan. Akun Admin dikelola melalui sistem, sedangkan PIC adalah data referensi (bukan akun login).
+          </p>
+        </div>
+      </PageReveal>
 
       {/* Section 1: Login Accounts (Admin locked + Operator managed) */}
+      <PageReveal delay={0.05}>
       <Card className="gap-0 overflow-hidden py-0">
         <CardHeader className="flex flex-col gap-3 border-b border-border/75 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
@@ -245,30 +248,39 @@ export function AdminUsersPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <Tabs value={roleFilter} onValueChange={(v) => setRoleFilter(v as 'all' | UserRole)}>
-              <TabsList className="h-auto flex-wrap rounded-2xl p-1">
-                <TabsTrigger value="all" className="min-h-9 rounded-xl px-3.5 text-[13px] font-semibold tabular-nums">
-                  Semua ({counts.all})
-                </TabsTrigger>
-                <TabsTrigger value="admin" className="min-h-9 rounded-xl px-3.5 text-[13px] font-semibold tabular-nums">
-                  Admin ({counts.admin})
-                </TabsTrigger>
-                <TabsTrigger
-                  value="operator"
-                  className="min-h-9 rounded-xl px-3.5 text-[13px] font-semibold tabular-nums"
-                >
-                  Operator ({counts.operator})
-                </TabsTrigger>
-              </TabsList>
-            </Tabs>
-            <Button
-              type="button"
-              className="min-h-10 rounded-full px-4 text-sm font-semibold"
-              onClick={() => openUserForm()}
-            >
-              <Plus className="size-4" weight="bold" aria-hidden="true" />
-              <span>Tambah Operator</span>
-            </Button>
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter peran akun">
+              <MotionPillButton
+                layoutGroup="admin-users-role-pill"
+                active={roleFilter === 'all'}
+                label="Semua"
+                count={counts.all}
+                onClick={() => setRoleFilter('all')}
+              />
+              <MotionPillButton
+                layoutGroup="admin-users-role-pill"
+                active={roleFilter === 'admin'}
+                label="Admin"
+                count={counts.admin}
+                onClick={() => setRoleFilter('admin')}
+              />
+              <MotionPillButton
+                layoutGroup="admin-users-role-pill"
+                active={roleFilter === 'operator'}
+                label="Operator"
+                count={counts.operator}
+                onClick={() => setRoleFilter('operator')}
+              />
+            </div>
+            <MotionActionWrap>
+              <Button
+                type="button"
+                className="min-h-10 rounded-full px-4 text-sm font-semibold"
+                onClick={() => openUserForm()}
+              >
+                <Plus className="size-4" weight="bold" aria-hidden="true" />
+                <span>Tambah Operator</span>
+              </Button>
+            </MotionActionWrap>
           </div>
         </CardHeader>
 
@@ -463,8 +475,10 @@ export function AdminUsersPage() {
           </>
         )}
       </Card>
+      </PageReveal>
 
       {/* Section 2: Master Data PIC (Non-Login Responsible Persons) */}
+      <PageReveal delay={0.11}>
       <Card className="gap-0 overflow-hidden py-0">
         <CardHeader className="flex flex-col gap-3 border-b border-border/75 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
@@ -481,15 +495,17 @@ export function AdminUsersPage() {
               Data nama penanggung jawab yang muncul pada pilihan PIC saat menginput kegiatan (bukan akun login).
             </p>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-10 shrink-0 rounded-full border-primary/35 px-4 text-sm font-semibold text-primary hover:bg-primary/10 hover:text-primary"
-            onClick={() => openPicForm()}
-          >
-            <Plus className="size-4" weight="bold" aria-hidden="true" />
-            <span>Tambah PIC</span>
-          </Button>
+          <MotionActionWrap>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-10 shrink-0 rounded-full border-primary/35 px-4 text-sm font-semibold text-primary hover:bg-primary/10 hover:text-primary"
+              onClick={() => openPicForm()}
+            >
+              <Plus className="size-4" weight="bold" aria-hidden="true" />
+              <span>Tambah PIC</span>
+            </Button>
+          </MotionActionWrap>
         </CardHeader>
 
         {pics.length === 0 ? (
@@ -627,6 +643,7 @@ export function AdminUsersPage() {
           </>
         )}
       </Card>
+      </PageReveal>
 
       {/* Modal 1: Create / Edit Operator Account */}
       <Dialog open={userFormOpen} onOpenChange={setUserFormOpen}>

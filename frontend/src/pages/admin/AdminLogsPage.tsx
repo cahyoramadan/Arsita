@@ -25,6 +25,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { EmptyState, LoadingState } from '@/components/common/StatusUI';
+import { MotionActionWrap, PageReveal } from '@/components/common/MotionPrimitives';
 import type { HistoryEntry } from '@/types/arsita';
 
 const ACTION_META: Record<string, { label: string; verb: string; cls: string }> = {
@@ -150,34 +151,39 @@ export function AdminLogsPage() {
   }
 
   return (
-    <div className="page-enter w-full space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Log Aktivitas</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Catatan permanen seluruh aktivitas sistem (kegiatan, dokumen, kategori, akun, dan akses) beserta waktu dan pelakunya.
-          </p>
+    <div className="w-full space-y-5">
+      <PageReveal delay={0}>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Log Aktivitas</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Catatan permanen seluruh aktivitas sistem (kegiatan, dokumen, kategori, akun, dan akses) beserta waktu dan pelakunya.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Badge
+              variant="secondary"
+              className="rounded-full bg-primary/10 px-3.5 py-1 text-[13px] font-semibold tabular-nums text-primary hover:bg-primary/10"
+            >
+              {hasFilter ? `${filtered.length} dari ${totalLogs} log` : `${totalLogs} log tercatat`}
+            </Badge>
+            <MotionActionWrap>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={loading}
+                onClick={() => void load()}
+                className="min-h-10 rounded-full px-4 text-sm font-semibold"
+              >
+                <ArrowsClockwise className="size-4" weight="bold" aria-hidden="true" />
+                <span>Muat Ulang</span>
+              </Button>
+            </MotionActionWrap>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Badge
-            variant="secondary"
-            className="rounded-full bg-primary/10 px-3.5 py-1 text-[13px] font-semibold tabular-nums text-primary hover:bg-primary/10"
-          >
-            {hasFilter ? `${filtered.length} dari ${totalLogs} log` : `${totalLogs} log tercatat`}
-          </Badge>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={loading}
-            onClick={() => void load()}
-            className="min-h-10 rounded-full px-4 text-sm font-semibold"
-          >
-            <ArrowsClockwise className="size-4" weight="bold" aria-hidden="true" />
-            <span>Muat Ulang</span>
-          </Button>
-        </div>
-      </div>
+      </PageReveal>
 
+      <PageReveal delay={0.06}>
       <Card className="gap-0 overflow-hidden py-0">
         <div className="grid grid-cols-1 gap-3 border-b border-border/75 px-5 py-4 sm:grid-cols-2 lg:grid-cols-6">
           <div className="space-y-1.5 sm:col-span-2">
@@ -509,6 +515,7 @@ export function AdminLogsPage() {
           </>
         )}
       </Card>
+      </PageReveal>
     </div>
   );
 }

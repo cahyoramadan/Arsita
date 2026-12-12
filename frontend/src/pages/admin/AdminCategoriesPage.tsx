@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   ArrowDown,
   ArrowUp,
@@ -27,11 +28,13 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { CategoryIcon, ConfirmDialog, EmptyState, ErrorAlert } from '@/components/common/StatusUI';
+import { ARSITA_FAST_SPRING, MotionActionWrap, PageReveal } from '@/components/common/MotionPrimitives';
 import type { NavCategory, NavSubcategory } from '@/types/arsita';
 
 export function AdminCategoriesPage() {
   const { nav, setCrumbs, refreshNav } = useAuth();
   const { toast } = useToast();
+  const reduced = useReducedMotion();
 
   const [catDialogOpen, setCatDialogOpen] = useState(false);
   const [editingCat, setEditingCat] = useState<NavCategory | null>(null);
@@ -144,42 +147,63 @@ export function AdminCategoriesPage() {
   }
 
   return (
-    <div className="page-enter w-full space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Kategori & Checklist</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Atur kategori belanja, subkategori, dan urutan daftar dokumen checklist langsung dari antarmuka admin.
-          </p>
+    <div className="w-full space-y-5">
+      <PageReveal delay={0}>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Kategori & Checklist</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Atur kategori belanja, subkategori, dan urutan daftar dokumen checklist langsung dari antarmuka admin.
+            </p>
+          </div>
+          <MotionActionWrap>
+            <Button
+              type="button"
+              className="min-h-11 rounded-full px-5 text-sm font-semibold"
+              onClick={() => openCatDialog()}
+            >
+              <Plus className="size-4" weight="bold" aria-hidden="true" />
+              <span>Tambah Kategori</span>
+            </Button>
+          </MotionActionWrap>
         </div>
-        <Button
-          type="button"
-          className="min-h-11 rounded-full px-5 text-sm font-semibold"
-          onClick={() => openCatDialog()}
-        >
-          <Plus className="size-4" weight="bold" aria-hidden="true" />
-          <span>Tambah Kategori</span>
-        </Button>
-      </div>
+      </PageReveal>
 
       {nav.length === 0 ? (
-        <Card className="p-2">
-          <EmptyState
-            title="Belum ada kategori belanja"
-            hint="Tambahkan kategori belanja pertama agar subkategori dan checklist dokumen dapat dipetakan."
-            icon={<FolderOpen className="size-6" weight="duotone" aria-hidden="true" />}
-            action={
-              <Button type="button" className="min-h-10 rounded-full px-5" onClick={() => openCatDialog()}>
-                <Plus className="size-4" weight="bold" aria-hidden="true" />
-                <span>Tambah Kategori</span>
-              </Button>
-            }
-          />
-        </Card>
+        <PageReveal delay={0.06}>
+          <Card className="p-2">
+            <EmptyState
+              title="Belum ada kategori belanja"
+              hint="Tambahkan kategori belanja pertama agar subkategori dan checklist dokumen dapat dipetakan."
+              icon={<FolderOpen className="size-6" weight="duotone" aria-hidden="true" />}
+              action={
+                <Button type="button" className="min-h-10 rounded-full px-5" onClick={() => openCatDialog()}>
+                  <Plus className="size-4" weight="bold" aria-hidden="true" />
+                  <span>Tambah Kategori</span>
+                </Button>
+              }
+            />
+          </Card>
+        </PageReveal>
       ) : (
         <div className="space-y-4">
           {nav.map((cat, catIdx) => (
-            <Card key={cat.id} className="gap-0 overflow-hidden py-0">
+            <motion.div
+              key={cat.id}
+              layout={reduced ? undefined : 'position'}
+              initial={reduced ? false : { opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={
+                reduced
+                  ? { duration: 0 }
+                  : {
+                      layout: { type: 'spring', stiffness: 420, damping: 32 },
+                      y: { ...ARSITA_FAST_SPRING, delay: 0.05 + Math.min(catIdx, 5) * 0.045 },
+                      opacity: { duration: 0.28, ease: [0.22, 1, 0.36, 1], delay: 0.05 + Math.min(catIdx, 5) * 0.045 },
+                    }
+              }
+            >
+            <Card className="gap-0 overflow-hidden py-0">
               <div className="flex flex-col gap-3 border-b border-border/75 bg-muted/35 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="flex min-w-0 items-center gap-3.5">
                   <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
@@ -364,6 +388,7 @@ export function AdminCategoriesPage() {
                 </div>
               )}
             </Card>
+            </motion.div>
           ))}
         </div>
       )}

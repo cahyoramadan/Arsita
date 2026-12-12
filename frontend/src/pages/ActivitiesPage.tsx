@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowCounterClockwise,
@@ -40,6 +40,7 @@ import {
   StatusProgressBar,
 } from '@/components/common/StatusUI';
 import { ActivityFormDialog } from '@/components/activities/ActivityFormDialog';
+import { MotionActionWrap, PageReveal } from '@/components/common/MotionPrimitives';
 import type { Activity, PicContact, SubcategoryInfo } from '@/types/arsita';
 
 export function ActivitiesPage() {
@@ -53,6 +54,7 @@ export function ActivitiesPage() {
   const [pics, setPics] = useState<PicContact[]>([]);
   const [rows, setRows] = useState<Activity[]>([]);
   const [loading, setLoading] = useState(true);
+  const [listRefreshing, setListRefreshing] = useState(false);
   const [error, setError] = useState('');
 
   const [q, setQ] = useState('');
@@ -61,12 +63,17 @@ export function ActivitiesPage() {
   const [picId, setPicId] = useState('all');
   const [status, setStatus] = useState('all');
 
+  const skipFilterEffectRef = useRef(true);
+  const listReqSeqRef = useRef(0);
+
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Activity | null>(null);
   const [deleting, setDeleting] = useState<Activity | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
   const loadList = useCallback(async () => {
+    const reqId = ++listReqSeqRef.current;
+    setListRefreshing(true);
     try {
       const res = await api.get<{ activities: Activity[] }>(
         '/api/activities' +
@@ -79,25 +86,45 @@ export function ActivitiesPage() {
             status: status === 'all' ? '' : status,
           }),
       );
-      setRows(res.activities);
+      if (reqId === listReqSeqRef.current) {
+        setRows(res.activities);
+      }
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'Gagal memuat daftar kegiatan.', 'err');
+      if (reqId === listReqSeqRef.current) {
+        toast(err instanceof Error ? err.message : 'Gagal memuat daftar kegiatan.', 'err');
+      }
+    } finally {
+      if (reqId === listReqSeqRef.current) {
+        setListRefreshing(false);
+      }
     }
   }, [subId, q, dateFrom, dateTo, picId, status, toast]);
 
   useEffect(() => {
     let active = true;
+    const reqId = ++listReqSeqRef.current;
+    skipFilterEffectRef.current = true;
     setLoading(true);
     setError('');
+    setSub(null);
+    setRows([]);
+    setQ('');
+    setDateFrom('');
+    setDateTo('');
+    setPicId('all');
+    setStatus('all');
+
     (async () => {
       try {
-        const [subRes, picRes] = await Promise.all([
+        const [subRes, picRes, actRes] = await Promise.all([
           api.get<SubcategoryInfo>(`/api/subcategories/${subId}`),
           api.get<{ pics: PicContact[] }>('/api/pic-options'),
+          api.get<{ activities: Activity[] }>('/api/activities' + qs({ subcategory_id: subId })),
         ]);
-        if (!active) return;
+        if (!active || reqId !== listReqSeqRef.current) return;
         setSub(subRes);
         setPics(picRes.pics);
+        setRows(actRes.activities);
         const crumbs: BreadcrumbItem[] = [{ text: 'Home', href: '#/home' }];
         if (!subRes.is_default) {
           crumbs.push(
@@ -117,10 +144,14 @@ export function ActivitiesPage() {
     return () => {
       active = false;
     };
-  }, [subId, canCreate, setCrumbs]);
+  }, [subId, setCrumbs]);
 
   useEffect(() => {
     if (!sub) return;
+    if (skipFilterEffectRef.current) {
+      skipFilterEffectRef.current = false;
+      return;
+    }
     const timer = window.setTimeout(() => {
       void loadList();
     }, 200);
@@ -156,44 +187,51 @@ export function ActivitiesPage() {
   const hasFilters = Boolean(q.trim() || dateFrom || dateTo || picId !== 'all' || status !== 'all');
 
   return (
-    <div className="page-enter w-full space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">{sub.name}</h1>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <span>{sub.category_name}</span>
-            {sub.category_code && (
-              <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-[13px] font-medium text-foreground">
-                {sub.category_code}
-              </span>
+    <div className="w-full space-y-5">
+      <PageReveal delay={0}>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">{sub.name}</h1>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <span>{sub.category_name}</span>
+              {sub.category_code && (
+                <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-[13px] font-medium text-foreground">
+                  {sub.category_code}
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {canManage && (
+              <MotionActionWrap>
+                <Button asChild variant="outline" className="min-h-10 rounded-full px-4 text-sm font-semibold">
+                  <Link to={`/admin/checklist/${subId}`}>
+                    <ListChecks className="size-4" weight="duotone" aria-hidden="true" />
+                    <span>Kelola Checklist</span>
+                  </Link>
+                </Button>
+              </MotionActionWrap>
+            )}
+            {canCreate && (
+              <MotionActionWrap>
+                <Button
+                  type="button"
+                  className="min-h-11 rounded-full px-5 text-sm font-semibold"
+                  onClick={() => {
+                    setEditing(null);
+                    setFormOpen(true);
+                  }}
+                >
+                  <Plus className="size-4" weight="bold" aria-hidden="true" />
+                  <span>Tambah Kegiatan</span>
+                </Button>
+              </MotionActionWrap>
             )}
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          {canManage && (
-            <Button asChild variant="outline" className="min-h-10 rounded-full px-4 text-sm font-semibold">
-              <Link to={`/admin/checklist/${subId}`}>
-                <ListChecks className="size-4" weight="duotone" aria-hidden="true" />
-                <span>Kelola Checklist</span>
-              </Link>
-            </Button>
-          )}
-          {canCreate && (
-            <Button
-              type="button"
-              className="min-h-11 rounded-full px-5 text-sm font-semibold"
-              onClick={() => {
-                setEditing(null);
-                setFormOpen(true);
-              }}
-            >
-              <Plus className="size-4" weight="bold" aria-hidden="true" />
-              <span>Tambah Kegiatan</span>
-            </Button>
-          )}
-        </div>
-      </div>
+      </PageReveal>
 
+      <PageReveal delay={0.06}>
       <Card className="gap-0 overflow-hidden py-0">
         <div className="grid grid-cols-1 gap-3 border-b border-border/75 px-5 py-4 sm:grid-cols-2 lg:grid-cols-6">
           <div className="space-y-1.5 sm:col-span-2">
@@ -281,7 +319,9 @@ export function ActivitiesPage() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/75 bg-muted/25 px-5 py-2.5 text-[13px] text-muted-foreground">
-          <span className="font-medium tabular-nums">{rows.length} kegiatan ditemukan</span>
+          <span className="font-medium tabular-nums">
+            {listRefreshing ? 'Memperbarui daftar...' : `${rows.length} kegiatan ditemukan`}
+          </span>
           {hasFilters && (
             <button
               type="button"
@@ -476,7 +516,7 @@ export function ActivitiesPage() {
                           to={`/kegiatan/${a.id}`}
                           title="Entri data / kumpulkan dokumen"
                           aria-label={`Entri data ${a.name}`}
-                          className="inline-grid size-10 place-items-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90"
+                          className="inline-grid size-10 place-items-center rounded-full bg-primary text-primary-foreground transition-transform duration-150 hover:scale-105 hover:bg-primary/90 active:scale-95"
                         >
                           <Plus className="size-[18px]" weight="bold" aria-hidden="true" />
                         </Link>
@@ -490,7 +530,7 @@ export function ActivitiesPage() {
                               rel="noopener noreferrer"
                               title="Lihat PDF gabungan"
                               aria-label={`Lihat PDF gabungan ${a.name}`}
-                              className="inline-grid size-9 place-items-center rounded-full border border-border bg-card text-foreground transition-colors hover:bg-muted"
+                              className="inline-grid size-9 place-items-center rounded-full border border-border bg-card text-foreground transition-transform duration-150 hover:scale-105 hover:bg-muted active:scale-95"
                             >
                               <Eye className="size-4" weight="duotone" aria-hidden="true" />
                             </a>
@@ -498,7 +538,7 @@ export function ActivitiesPage() {
                               href={`/api/activities/${a.id}/merged`}
                               title="Unduh PDF gabungan"
                               aria-label={`Unduh PDF gabungan ${a.name}`}
-                              className="inline-grid size-9 place-items-center rounded-full bg-[var(--status-green-solid)] text-white transition-opacity hover:opacity-90"
+                              className="inline-grid size-9 place-items-center rounded-full bg-[var(--status-green-solid)] text-white transition-transform duration-150 hover:scale-105 hover:opacity-95 active:scale-95"
                             >
                               <DownloadSimple className="size-4" weight="bold" aria-hidden="true" />
                             </a>
@@ -555,6 +595,7 @@ export function ActivitiesPage() {
           </>
         )}
       </Card>
+      </PageReveal>
 
       <ActivityFormDialog
         open={formOpen}

@@ -34,6 +34,7 @@ import {
   ProgressIndicator,
   StatusProgressBar,
 } from '@/components/common/StatusUI';
+import { MotionPillButton, PageReveal } from '@/components/common/MotionPrimitives';
 import type { Activity } from '@/types/arsita';
 
 const PAGE_SIZE = 50;
@@ -161,22 +162,25 @@ export function AllActivitiesPage() {
   ];
 
   return (
-    <div className="page-enter w-full space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Seluruh Kegiatan</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Pantau seluruh kegiatan lintas kategori dan kelengkapan berkasnya. Klik nama kegiatan untuk membuka detail.
-          </p>
+    <div className="w-full space-y-5">
+      <PageReveal delay={0}>
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Seluruh Kegiatan</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Pantau seluruh kegiatan lintas kategori dan kelengkapan berkasnya. Klik nama kegiatan untuk membuka detail.
+            </p>
+          </div>
+          <Badge
+            variant="secondary"
+            className="rounded-full bg-primary/10 px-3.5 py-1 text-[13px] font-semibold tabular-nums text-primary hover:bg-primary/10"
+          >
+            {hasFilters ? `${filtered.length} dari ${activities.length} kegiatan` : `${activities.length} kegiatan`}
+          </Badge>
         </div>
-        <Badge
-          variant="secondary"
-          className="rounded-full bg-primary/10 px-3.5 py-1 text-[13px] font-semibold tabular-nums text-primary hover:bg-primary/10"
-        >
-          {hasFilters ? `${filtered.length} dari ${activities.length} kegiatan` : `${activities.length} kegiatan`}
-        </Badge>
-      </div>
+      </PageReveal>
 
+      <PageReveal delay={0.06}>
       <Card className="gap-0 overflow-hidden py-0">
         <div className="space-y-4 border-b border-border/75 px-5 py-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
@@ -289,34 +293,19 @@ export function AllActivitiesPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
             <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter status dokumen">
-              {statusTabs.map((item) => {
-                const active = status === item.value;
-                return (
-                  <button
-                    key={item.value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      setStatus(item.value);
-                      setCurrentPage(1);
-                    }}
-                    className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold transition-colors ${
-                      active
-                        ? 'border-primary/30 bg-primary text-primary-foreground'
-                        : 'border-border/80 bg-background text-muted-foreground hover:bg-muted hover:text-foreground'
-                    }`}
-                  >
-                    <span>{item.label}</span>
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-xs tabular-nums ${
-                        active ? 'bg-white/20 text-primary-foreground' : 'bg-muted text-foreground/80'
-                      }`}
-                    >
-                      {item.count}
-                    </span>
-                  </button>
-                );
-              })}
+              {statusTabs.map((item) => (
+                <MotionPillButton
+                  key={item.value}
+                  layoutGroup="all-activities-status-pill"
+                  active={status === item.value}
+                  label={item.label}
+                  count={item.count}
+                  onClick={() => {
+                    setStatus(item.value);
+                    setCurrentPage(1);
+                  }}
+                />
+              ))}
             </div>
 
             {hasFilters && (
@@ -491,7 +480,7 @@ export function AllActivitiesPage() {
                               rel="noopener noreferrer"
                               title="Lihat PDF gabungan"
                               aria-label={`Lihat PDF gabungan ${a.name}`}
-                              className="inline-grid size-9 place-items-center rounded-full border border-border bg-card text-foreground transition-colors hover:bg-muted"
+                              className="inline-grid size-9 place-items-center rounded-full border border-border bg-card text-foreground transition-transform duration-150 hover:scale-105 hover:bg-muted active:scale-95"
                             >
                               <Eye className="size-4" weight="duotone" aria-hidden="true" />
                             </a>
@@ -499,7 +488,7 @@ export function AllActivitiesPage() {
                               href={`/api/activities/${a.id}/merged`}
                               title="Unduh PDF gabungan"
                               aria-label={`Unduh PDF gabungan ${a.name}`}
-                              className="inline-grid size-9 place-items-center rounded-full bg-[var(--status-green-solid)] text-white transition-opacity hover:opacity-90"
+                              className="inline-grid size-9 place-items-center rounded-full bg-[var(--status-green-solid)] text-white transition-transform duration-150 hover:scale-105 hover:opacity-95 active:scale-95"
                             >
                               <DownloadSimple className="size-4" weight="bold" aria-hidden="true" />
                             </a>
@@ -558,6 +547,7 @@ export function AllActivitiesPage() {
           </>
         )}
       </Card>
+      </PageReveal>
     </div>
   );
 }

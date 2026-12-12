@@ -50,6 +50,7 @@ import { ActivityFormDialog } from '@/components/activities/ActivityFormDialog';
 import { UploadDocumentDialog } from '@/components/detail/UploadDocumentDialog';
 import { TextEditorDialog } from '@/components/detail/TextEditorDialog';
 import { ReuseDocumentDialog } from '@/components/detail/ReuseDocumentDialog';
+import { CountUpNumber, MotionActionWrap, PageReveal } from '@/components/common/MotionPrimitives';
 import type { ActivityDetail, ChecklistItem, HistoryEntry, PicContact } from '@/types/arsita';
 
 const ACTION_TEXT: Record<string, string> = {
@@ -316,53 +317,62 @@ export function DetailPage() {
   }
 
   return (
-    <div className="page-enter w-full space-y-5">
+    <div className="w-full space-y-5">
       {/* Header Row */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button asChild variant="outline" size="sm" className="min-h-9 rounded-full px-3.5 text-[13px] font-semibold">
-              <Link to={`/sub/${detail.subcategory_id}`}>
-                <ArrowLeft className="size-3.5" weight="bold" aria-hidden="true" />
-                <span>Kembali ke daftar</span>
-              </Link>
-            </Button>
-            <span className="rounded-md bg-muted px-2.5 py-1 font-mono text-[13px] font-medium text-muted-foreground">
-              {detail.code}
-            </span>
+      <PageReveal delay={0}>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <MotionActionWrap>
+                <Button asChild variant="outline" size="sm" className="min-h-9 rounded-full px-3.5 text-[13px] font-semibold">
+                  <Link to={`/sub/${detail.subcategory_id}`}>
+                    <ArrowLeft className="size-3.5" weight="bold" aria-hidden="true" />
+                    <span>Kembali ke daftar</span>
+                  </Link>
+                </Button>
+              </MotionActionWrap>
+              <span className="rounded-md bg-muted px-2.5 py-1 font-mono text-[13px] font-medium text-muted-foreground">
+                {detail.code}
+              </span>
+            </div>
+            <h1 className="font-display text-2xl font-bold leading-snug tracking-tight text-foreground sm:text-[1.65rem]">
+              {detail.name}
+            </h1>
           </div>
-          <h1 className="font-display text-2xl font-bold leading-snug tracking-tight text-foreground sm:text-[1.65rem]">
-            {detail.name}
-          </h1>
-        </div>
 
-        {(detail.permissions.can_manage || canManage) && (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-10 rounded-full px-4 text-sm font-semibold"
-              onClick={() => void openEditActivity()}
-            >
-              <PencilSimple className="size-4" weight="duotone" aria-hidden="true" />
-              <span>Edit Kegiatan</span>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-10 rounded-full border-[var(--status-red-solid)]/35 px-4 text-sm font-semibold text-[var(--status-red)] hover:bg-[var(--status-red-bg)] hover:text-[var(--status-red)]"
-              onClick={() => setDeleteActOpen(true)}
-            >
-              <Trash className="size-4" weight="duotone" aria-hidden="true" />
-              <span>Hapus</span>
-            </Button>
-          </div>
-        )}
-      </div>
+          {(detail.permissions.can_manage || canManage) && (
+            <div className="flex flex-wrap items-center gap-2">
+              <MotionActionWrap>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-10 rounded-full px-4 text-sm font-semibold"
+                  onClick={() => void openEditActivity()}
+                >
+                  <PencilSimple className="size-4" weight="duotone" aria-hidden="true" />
+                  <span>Edit Kegiatan</span>
+                </Button>
+              </MotionActionWrap>
+              <MotionActionWrap>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-10 rounded-full border-[var(--status-red-solid)]/35 px-4 text-sm font-semibold text-[var(--status-red)] hover:bg-[var(--status-red-bg)] hover:text-[var(--status-red)]"
+                  onClick={() => setDeleteActOpen(true)}
+                >
+                  <Trash className="size-4" weight="duotone" aria-hidden="true" />
+                  <span>Hapus</span>
+                </Button>
+              </MotionActionWrap>
+            </div>
+          )}
+        </div>
+      </PageReveal>
 
       {/* Operational Hero Split: Metadata (7) + Progress & Merged PDF (5) */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
-        <Card className="gap-4 p-5 sm:p-6 lg:col-span-7">
+        <PageReveal delay={0.05} className="lg:col-span-7">
+        <Card className="h-full gap-4 p-5 sm:p-6">
           <div className="border-b border-border/70 pb-3">
             <h2 className="font-display text-base font-bold text-foreground">Informasi Kegiatan</h2>
           </div>
@@ -430,12 +440,16 @@ export function DetailPage() {
             </div>
           )}
         </Card>
+        </PageReveal>
 
-        <Card className="justify-between gap-5 p-5 sm:p-6 lg:col-span-5">
+        <PageReveal delay={0.11} className="lg:col-span-5">
+        <Card className="h-full justify-between gap-5 p-5 sm:p-6">
           <div className="space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="arsita-kpi text-4xl font-bold leading-none text-primary">{p.percent}%</div>
+                <div className="arsita-kpi text-4xl font-bold leading-none text-primary">
+                  <CountUpNumber value={p.percent} suffix="%" delay={0.12} duration={0.68} />
+                </div>
                 <p className="mt-1 text-sm font-medium text-muted-foreground">Kelengkapan dokumen wajib</p>
               </div>
               <ProgressIndicator progress={p} />
@@ -504,29 +518,33 @@ export function DetailPage() {
 
             {m.available ? (
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <Button
-                  asChild
-                  variant="outline"
-                  className="min-h-11 w-full rounded-full border-[var(--status-green-solid)]/35 bg-card text-sm font-semibold text-foreground hover:bg-card/85"
-                >
-                  <a
-                    href={`/api/activities/${detail.id}/merged?inline=1`}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                <MotionActionWrap>
+                  <Button
+                    asChild
+                    variant="outline"
+                    className="min-h-11 w-full rounded-full border-[var(--status-green-solid)]/35 bg-card text-sm font-semibold text-foreground hover:bg-card/85"
                   >
-                    <Eye className="size-4" weight="duotone" aria-hidden="true" />
-                    <span>Lihat PDF</span>
-                  </a>
-                </Button>
-                <Button
-                  asChild
-                  className="min-h-11 w-full rounded-full bg-[var(--status-green-solid)] text-sm font-semibold text-white hover:bg-[var(--status-green-solid)]/90"
-                >
-                  <a href={`/api/activities/${detail.id}/merged`}>
-                    <DownloadSimple className="size-4" weight="bold" aria-hidden="true" />
-                    <span>Unduh PDF</span>
-                  </a>
-                </Button>
+                    <a
+                      href={`/api/activities/${detail.id}/merged?inline=1`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Eye className="size-4" weight="duotone" aria-hidden="true" />
+                      <span>Lihat PDF</span>
+                    </a>
+                  </Button>
+                </MotionActionWrap>
+                <MotionActionWrap>
+                  <Button
+                    asChild
+                    className="min-h-11 w-full rounded-full bg-[var(--status-green-solid)] text-sm font-semibold text-white hover:bg-[var(--status-green-solid)]/90"
+                  >
+                    <a href={`/api/activities/${detail.id}/merged`}>
+                      <DownloadSimple className="size-4" weight="bold" aria-hidden="true" />
+                      <span>Unduh PDF</span>
+                    </a>
+                  </Button>
+                </MotionActionWrap>
               </div>
             ) : (
               <Button type="button" disabled className="min-h-11 w-full rounded-full text-sm font-semibold">
@@ -536,9 +554,11 @@ export function DetailPage() {
             )}
           </div>
         </Card>
+        </PageReveal>
       </div>
 
       {/* Checklist & History Card */}
+      <PageReveal delay={0.16}>
       <Card className="gap-0 overflow-hidden py-0">
         <CardHeader className="flex flex-col gap-1 border-b border-border/75 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle className="font-display text-lg font-bold text-foreground">
@@ -852,6 +872,7 @@ export function DetailPage() {
           )}
         </Tabs>
       </Card>
+      </PageReveal>
 
       <ActivityFormDialog
         open={editOpen}
