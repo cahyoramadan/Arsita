@@ -1,12 +1,25 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Check, Clock, Download as StaticDownload, Eye, FileStack, Pencil } from 'lucide-react';
-import { AnimateIcon } from '@animate-ui/react/icons';
-import { Archive } from '@/components/animate-ui/icons/archive';
-import { Download } from '@/components/animate-ui/icons/download';
-import { RefreshCw } from '@/components/animate-ui/icons/refresh-cw';
-import { Trash2 } from '@/components/animate-ui/icons/trash-2';
-import { Upload } from '@/components/animate-ui/icons/upload';
+import {
+  Archive,
+  ArrowLeft,
+  ArrowsClockwise,
+  CalendarBlank,
+  CheckCircle,
+  Clock,
+  ClockCounterClockwise,
+  DownloadSimple,
+  Eye,
+  Files,
+  Folder,
+  ListChecks,
+  MapPin,
+  Note,
+  PencilSimple,
+  Trash,
+  UploadSimple,
+  User,
+} from '@phosphor-icons/react';
 import { api } from '@/lib/api';
 import { fmtBytes, fmtDateRange, fmtDateTime } from '@/lib/format';
 import { useAuth, type BreadcrumbItem } from '@/context/AuthContext';
@@ -63,7 +76,7 @@ export function DetailPage() {
   const { id } = useParams();
   const activityId = Number(id);
   const navigate = useNavigate();
-  const { nav, isAdmin, canManage, maxMb, setCrumbs, refreshNav } = useAuth();
+  const { nav, canManage, maxMb, setCrumbs, refreshNav } = useAuth();
   const { toast } = useToast();
 
   const [detail, setDetail] = useState<ActivityDetail | null>(null);
@@ -192,194 +205,333 @@ export function DetailPage() {
   const m = detail.merged;
   const hasEditorFormat = detail.checklist.some((it) => it.format === 'editor' || it.format === 'both');
 
+  function renderChecklistActions(it: ChecklistItem, compact = false) {
+    if (!detail) return null;
+    const doc = it.document;
+    const isBoth = it.format === 'both';
+    const isEditorDoc = doc?.source === 'editor';
+    const allowPdf = it.format === 'pdf' || isBoth;
+    const allowEditor = it.format === 'editor' || isBoth;
+    const btnHeight = compact ? 'min-h-9 rounded-full px-3 text-[13px]' : 'min-h-10 rounded-full px-3.5 text-sm';
+
+    return (
+      <div className="flex flex-wrap gap-1.5">
+        {!doc && allowPdf && detail.permissions.can_upload && (
+          <Button type="button" size="sm" className={btnHeight} onClick={() => setUploadItem(it)}>
+            <UploadSimple className="size-4" weight="bold" aria-hidden="true" />
+            <span>{isBoth ? 'Unggah PDF' : 'Unggah'}</span>
+          </Button>
+        )}
+        {!doc && allowEditor && detail.permissions.can_upload && (
+          <Button
+            type="button"
+            size="sm"
+            variant={isBoth ? 'secondary' : 'default'}
+            className={btnHeight}
+            onClick={() => setEditorItem(it)}
+          >
+            <PencilSimple className="size-4" weight="duotone" aria-hidden="true" />
+            <span>Isi Editor</span>
+          </Button>
+        )}
+        {!doc && detail.permissions.can_upload && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className={btnHeight}
+            title="Ambil file PDF dari kegiatan lain"
+            onClick={() => setReuseItem(it)}
+          >
+            <Archive className="size-4" weight="duotone" aria-hidden="true" />
+            <span>Ambil Arsip</span>
+          </Button>
+        )}
+
+        {doc && allowEditor && detail.permissions.can_upload && isEditorDoc && (
+          <Button type="button" size="sm" className={btnHeight} onClick={() => setEditorItem(it)}>
+            <PencilSimple className="size-4" weight="duotone" aria-hidden="true" />
+            <span>Edit Isi</span>
+          </Button>
+        )}
+        {doc && (
+          <Button asChild size="sm" variant="outline" className={btnHeight}>
+            <a href={`/api/documents/${doc.id}/file`} target="_blank" rel="noopener noreferrer">
+              <Eye className="size-4" weight="duotone" aria-hidden="true" />
+              <span>Lihat</span>
+            </a>
+          </Button>
+        )}
+        {doc && allowPdf && detail.permissions.can_upload && (
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className={btnHeight}
+            onClick={() => setUploadItem(it)}
+          >
+            <ArrowsClockwise className="size-4" weight="bold" aria-hidden="true" />
+            <span>{isEditorDoc ? 'Ganti PDF' : 'Ganti File'}</span>
+          </Button>
+        )}
+        {doc && allowEditor && detail.permissions.can_upload && !isEditorDoc && (
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className={btnHeight}
+            onClick={() => setEditorItem(it)}
+          >
+            <PencilSimple className="size-4" weight="duotone" aria-hidden="true" />
+            <span>Ganti Editor</span>
+          </Button>
+        )}
+        {doc && detail.permissions.can_upload && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className={btnHeight}
+            title="Ganti dari arsip kegiatan lain"
+            onClick={() => setReuseItem(it)}
+          >
+            <Archive className="size-4" weight="duotone" aria-hidden="true" />
+            <span>Ambil Arsip</span>
+          </Button>
+        )}
+        {doc && detail.permissions.can_delete_document && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className={`${btnHeight} border-[var(--status-red-solid)]/35 text-[var(--status-red)] hover:bg-[var(--status-red-bg)] hover:text-[var(--status-red)]`}
+            onClick={() => setDeleteDocItem(it)}
+          >
+            <Trash className="size-4" weight="duotone" aria-hidden="true" />
+            <span>Hapus</span>
+          </Button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="page-enter w-full space-y-5">
+      {/* Header Row */}
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium text-muted-foreground">{detail.code}</p>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">{detail.name}</h1>
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" size="sm" className="min-h-9 rounded-full px-3.5 text-[13px] font-semibold">
+              <Link to={`/sub/${detail.subcategory_id}`}>
+                <ArrowLeft className="size-3.5" weight="bold" aria-hidden="true" />
+                <span>Kembali ke daftar</span>
+              </Link>
+            </Button>
+            <span className="rounded-md bg-muted px-2.5 py-1 font-mono text-[13px] font-medium text-muted-foreground">
+              {detail.code}
+            </span>
+          </div>
+          <h1 className="font-display text-2xl font-bold leading-snug tracking-tight text-foreground sm:text-[1.65rem]">
+            {detail.name}
+          </h1>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline">
-            <Link to={`/sub/${detail.subcategory_id}`}>Kembali ke daftar</Link>
-          </Button>
-          {(detail.permissions.can_manage || canManage) && (
-            <>
-              <Button type="button" variant="secondary" onClick={() => void openEditActivity()}>
-                <Pencil className="size-4" aria-hidden="true" />
-                <span>Edit</span>
-              </Button>
-              <AnimateIcon animateOnHover asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="border-[var(--status-red-solid)]/40 text-[var(--status-red)] hover:bg-[var(--status-red-bg)]"
-                  onClick={() => setDeleteActOpen(true)}
-                >
-                  <Trash2 size={16} className="size-4" aria-hidden="true" />
-                  <span>Hapus</span>
-                </Button>
-              </AnimateIcon>
-            </>
-          )}
-        </div>
+
+        {(detail.permissions.can_manage || canManage) && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-10 rounded-full px-4 text-sm font-semibold"
+              onClick={() => void openEditActivity()}
+            >
+              <PencilSimple className="size-4" weight="duotone" aria-hidden="true" />
+              <span>Edit Kegiatan</span>
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-10 rounded-full border-[var(--status-red-solid)]/35 px-4 text-sm font-semibold text-[var(--status-red)] hover:bg-[var(--status-red-bg)] hover:text-[var(--status-red)]"
+              onClick={() => setDeleteActOpen(true)}
+            >
+              <Trash className="size-4" weight="duotone" aria-hidden="true" />
+              <span>Hapus</span>
+            </Button>
+          </div>
+        )}
       </div>
 
-      <Card className="py-5">
-        <CardContent className="space-y-4 px-5">
-          <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-4">
-            <div>
-              <dt className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                Nama kegiatan
-              </dt>
-              <dd className="mt-0.5 font-semibold text-foreground">{detail.name}</dd>
-            </div>
-            <div>
-              <dt className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                Periode kegiatan
-              </dt>
-              <dd className="mt-0.5 font-semibold text-foreground">
-                {fmtDateRange(detail.activity_date, detail.activity_end_date)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                Tempat kegiatan
-              </dt>
-              <dd className="mt-0.5 font-semibold text-foreground">{detail.location || '-'}</dd>
-            </div>
-            <div>
-              <dt className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                Nama PIC
-              </dt>
-              <dd className="mt-0.5 font-semibold text-foreground">
-                {detail.pics.map((pic) => pic.name).join(', ') || '-'}
-              </dd>
-            </div>
-            {isAdmin && (
-              <div>
-                <dt className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                  Diinput oleh
-                </dt>
-                <dd className="mt-0.5 font-semibold text-foreground">{detail.created_by_name || '-'}</dd>
+      {/* Operational Hero Split: Metadata (7) + Progress & Merged PDF (5) */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-stretch">
+        <Card className="gap-4 p-5 sm:p-6 lg:col-span-7">
+          <div className="border-b border-border/70 pb-3">
+            <h2 className="font-display text-base font-bold text-foreground">Informasi Kegiatan</h2>
+          </div>
+
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
+            <div className="flex items-start gap-2.5">
+              <CalendarBlank className="mt-0.5 size-[18px] shrink-0 text-primary" weight="duotone" aria-hidden="true" />
+              <div className="min-w-0">
+                <dt className="text-[13px] font-medium text-muted-foreground">Periode kegiatan</dt>
+                <dd className="mt-0.5 text-[15px] font-semibold tabular-nums text-foreground">
+                  {fmtDateRange(detail.activity_date, detail.activity_end_date)}
+                </dd>
               </div>
-            )}
-            <div>
-              <dt className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                Kategori belanja
-              </dt>
-              <dd className="mt-0.5 font-semibold text-foreground">
-                {detail.category_name}
-                {detail.category_code ? ` (${detail.category_code})` : ''}
-              </dd>
             </div>
-            <div>
-              <dt className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                Subkategori belanja
-              </dt>
-              <dd className="mt-0.5 font-semibold text-foreground">{detail.subcategory_name}</dd>
+
+            <div className="flex items-start gap-2.5">
+              <MapPin className="mt-0.5 size-[18px] shrink-0 text-primary" weight="duotone" aria-hidden="true" />
+              <div className="min-w-0">
+                <dt className="text-[13px] font-medium text-muted-foreground">Tempat kegiatan</dt>
+                <dd className="mt-0.5 text-[15px] font-semibold text-foreground">{detail.location || '-'}</dd>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5">
+              <Folder className="mt-0.5 size-[18px] shrink-0 text-primary" weight="duotone" aria-hidden="true" />
+              <div className="min-w-0">
+                <dt className="text-[13px] font-medium text-muted-foreground">Kategori belanja</dt>
+                <dd className="mt-0.5 text-[15px] font-semibold text-foreground">
+                  {detail.category_name}
+                  {detail.category_code && (
+                    <span className="ml-1.5 font-mono text-[13px] font-normal text-muted-foreground">
+                      ({detail.category_code})
+                    </span>
+                  )}
+                </dd>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5">
+              <ListChecks className="mt-0.5 size-[18px] shrink-0 text-primary" weight="duotone" aria-hidden="true" />
+              <div className="min-w-0">
+                <dt className="text-[13px] font-medium text-muted-foreground">Subkategori belanja</dt>
+                <dd className="mt-0.5 text-[15px] font-semibold text-foreground">{detail.subcategory_name}</dd>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-2.5 sm:col-span-2">
+              <User className="mt-0.5 size-[18px] shrink-0 text-primary" weight="duotone" aria-hidden="true" />
+              <div className="min-w-0">
+                <dt className="text-[13px] font-medium text-muted-foreground">Penanggung jawab (PIC)</dt>
+                <dd className="mt-0.5 text-[15px] font-semibold text-foreground">
+                  {detail.pics.map((pic) => pic.name).join(', ') || '-'}
+                </dd>
+              </div>
             </div>
           </dl>
 
           {detail.notes && (
-            <div className="border-t pt-4">
-              <p className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                Keterangan tambahan
-              </p>
-              <p className="mt-1 whitespace-pre-wrap text-sm text-foreground">{detail.notes}</p>
+            <div className="mt-auto rounded-xl border border-border/70 bg-muted/40 px-4 py-3">
+              <div className="flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground">
+                <Note className="size-4" weight="duotone" aria-hidden="true" />
+                <span>Keterangan tambahan</span>
+              </div>
+              <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-foreground">{detail.notes}</p>
             </div>
           )}
-        </CardContent>
-      </Card>
+        </Card>
 
-      <Card className="py-5">
-        <CardContent className="flex flex-col gap-4 px-5 md:flex-row md:items-center">
-          <div className="shrink-0">
-            <div className="text-3xl font-bold text-primary">{p.percent}%</div>
-            <div className="text-xs text-muted-foreground">Kelengkapan</div>
-          </div>
-          <div className="flex-1 space-y-2">
+        <Card className="justify-between gap-5 p-5 sm:p-6 lg:col-span-5">
+          <div className="space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="arsita-kpi text-4xl font-bold leading-none text-primary">{p.percent}%</div>
+                <p className="mt-1 text-sm font-medium text-muted-foreground">Kelengkapan dokumen wajib</p>
+              </div>
+              <ProgressIndicator progress={p} />
+            </div>
+
             <StatusProgressBar progress={p} className="h-2.5" />
-            <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs">
-              <span>
-                Total dokumen wajib: <strong>{p.required_total}</strong>
-              </span>
-              <span>
-                Sudah diunggah: <strong className="text-[var(--status-green)]">{p.required_done}</strong>
-              </span>
-              <span>
-                Belum diunggah: <strong className="text-[var(--status-red)]">{p.required_missing}</strong>
-              </span>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="rounded-xl bg-muted/60 px-3 py-2">
+                <div className="text-xs font-medium text-muted-foreground">Wajib</div>
+                <div className="arsita-kpi mt-0.5 text-xl font-bold text-foreground">{p.required_total}</div>
+              </div>
+              <div className="rounded-xl bg-muted/60 px-3 py-2">
+                <div className="text-xs font-medium text-muted-foreground">Diunggah</div>
+                <div className="arsita-kpi mt-0.5 text-xl font-bold text-[var(--status-green)]">
+                  {p.required_done}
+                </div>
+              </div>
+              <div className="rounded-xl bg-muted/60 px-3 py-2">
+                <div className="text-xs font-medium text-muted-foreground">Kurang</div>
+                <div
+                  className={`arsita-kpi mt-0.5 text-xl font-bold ${
+                    p.required_missing > 0 ? 'text-[var(--status-orange)]' : 'text-muted-foreground'
+                  }`}
+                >
+                  {p.required_missing}
+                </div>
+              </div>
             </div>
           </div>
-          <div className="shrink-0">
-            <div className="mb-1 text-xs text-muted-foreground">Status kegiatan</div>
-            <ProgressIndicator progress={p} />
-          </div>
-        </CardContent>
-      </Card>
 
-      <Card
-        className={`py-4 ${
-          m.available
-            ? 'border-[var(--status-green-solid)]/40 bg-[var(--status-green-bg)]/45'
-            : 'bg-card'
-        }`}
-      >
-        <CardContent className="flex flex-col gap-3 px-5 sm:flex-row sm:items-center">
           <div
-            className={`grid size-11 shrink-0 place-items-center rounded-full ${
+            className={`space-y-3 rounded-xl border p-4 ${
               m.available
-                ? 'bg-[var(--status-green-solid)] text-white'
-                : 'bg-muted text-muted-foreground'
+                ? 'border-[var(--status-green-solid)]/35 bg-[var(--status-green-bg)]/50'
+                : 'border-border/80 bg-muted/35'
             }`}
           >
+            <div className="flex items-start gap-3">
+              <div
+                className={`grid size-10 shrink-0 place-items-center rounded-full ${
+                  m.available
+                    ? 'bg-[var(--status-green-solid)] text-white'
+                    : 'bg-muted text-muted-foreground'
+                }`}
+              >
+                {m.available ? (
+                  <CheckCircle className="size-5" weight="bold" aria-hidden="true" />
+                ) : (
+                  <Files className="size-5" weight="duotone" aria-hidden="true" />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-semibold text-foreground">
+                  {m.available ? 'PDF gabungan siap diunduh' : 'PDF gabungan belum tersedia'}
+                </p>
+                <p className="mt-0.5 text-[13px] leading-snug text-muted-foreground">
+                  {m.available
+                    ? `${m.doc_count} dokumen · ${m.page_count} halaman · ${fmtBytes(m.size_bytes)} · ${fmtDateTime(m.generated_at)}`
+                    : m.error
+                      ? `Penggabungan gagal: ${m.error}`
+                      : 'Lengkapi seluruh dokumen wajib untuk menghasilkan berkas PDF gabungan.'}
+                </p>
+              </div>
+            </div>
+
             {m.available ? (
-              <Check className="size-5 stroke-[2.5]" aria-hidden="true" />
-            ) : (
-              <FileStack className="size-5" aria-hidden="true" />
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="font-semibold text-foreground">
-              {m.available ? 'PDF gabungan siap diunduh' : 'PDF gabungan belum tersedia'}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {m.available
-                ? `${m.file_name} · ${m.doc_count} dokumen · ${m.page_count} halaman · ${fmtBytes(m.size_bytes)} · dibuat ${fmtDateTime(m.generated_at)}`
-                : m.error
-                  ? `Penggabungan gagal: ${m.error}`
-                  : 'Dokumen belum lengkap. Lengkapi seluruh dokumen wajib untuk membuat PDF gabungan.'}
-            </p>
-          </div>
-          {m.available ? (
-            <AnimateIcon animateOnHover asChild>
               <Button
                 asChild
-                className="shrink-0 bg-[var(--status-green-solid)] text-white hover:bg-[var(--status-green-solid)]/90"
+                className="min-h-11 w-full rounded-full bg-[var(--status-green-solid)] text-sm font-semibold text-white hover:bg-[var(--status-green-solid)]/90"
               >
                 <a href={`/api/activities/${detail.id}/merged`}>
-                  <Download size={16} className="size-4" aria-hidden="true" />
+                  <DownloadSimple className="size-4" weight="bold" aria-hidden="true" />
                   <span>Unduh PDF Gabungan</span>
                 </a>
               </Button>
-            </AnimateIcon>
-          ) : (
-            <Button type="button" disabled className="shrink-0">
-              <StaticDownload className="size-4" aria-hidden="true" />
-              <span>Unduh PDF Gabungan</span>
-            </Button>
-          )}
-        </CardContent>
-      </Card>
+            ) : (
+              <Button type="button" disabled className="min-h-11 w-full rounded-full text-sm font-semibold">
+                <DownloadSimple className="size-4" weight="regular" aria-hidden="true" />
+                <span>Unduh PDF Gabungan</span>
+              </Button>
+            )}
+          </div>
+        </Card>
+      </div>
 
-      <Card className="overflow-hidden gap-0 py-0">
-        <CardHeader className="flex flex-col gap-1 border-b px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle className="text-base">Kelengkapan Tagihan Pembayaran</CardTitle>
-          <span className="text-xs text-muted-foreground">
+      {/* Checklist & History Card */}
+      <Card className="gap-0 overflow-hidden py-0">
+        <CardHeader className="flex flex-col gap-1 border-b border-border/75 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="font-display text-lg font-bold text-foreground">
+            Kelengkapan Tagihan Pembayaran
+          </CardTitle>
+          <span className="text-[13px] text-muted-foreground">
             {hasEditorFormat
-              ? `Format PDF dan Teks Editor · Editor otomatis dibuat menjadi PDF · PDF maks. ${maxMb} MB`
-              : `Format PDF · maks. ${maxMb} MB per file · urutan = urutan PDF gabungan`}
+              ? `Format PDF & Editor Teks · maks. ${maxMb} MB per PDF`
+              : `Format PDF · maks. ${maxMb} MB per file · urutan sesuai PDF gabungan`}
           </span>
         </CardHeader>
 
@@ -393,25 +545,139 @@ export function DetailPage() {
             }
           }}
         >
-          <div className="border-b px-5 py-2.5">
-            <TabsList>
-              <TabsTrigger value="dokumen">Daftar Dokumen</TabsTrigger>
+          <div className="border-b border-border/75 px-5 py-3">
+            <TabsList className="h-10 rounded-full p-1">
+              <TabsTrigger value="dokumen" className="rounded-full px-4 text-sm font-semibold">
+                <span>Daftar Dokumen</span>
+                <span className="ml-1 rounded-full bg-muted px-1.5 py-0.5 text-xs tabular-nums text-foreground">
+                  {detail.checklist.length}
+                </span>
+              </TabsTrigger>
               {detail.permissions.can_view_history && (
-                <TabsTrigger value="riwayat">Riwayat Perubahan</TabsTrigger>
+                <TabsTrigger value="riwayat" className="rounded-full px-4 text-sm font-semibold">
+                  Riwayat Perubahan
+                </TabsTrigger>
               )}
             </TabsList>
           </div>
 
           <TabsContent value="dokumen" className="m-0">
-            <div className="overflow-x-auto">
-              <Table className="min-w-[820px]">
+            {/* Mobile & narrow tablet stacked cards */}
+            <div className="divide-y divide-border/75 lg:hidden">
+              {detail.checklist.map((it) => {
+                const doc = it.document;
+                const isBoth = it.format === 'both';
+                const isEditorDoc = doc?.source === 'editor';
+                const isLong = Boolean(it.description && it.description.length > 140);
+                const isExpanded = Boolean(expandedDesc[it.id]);
+                const sourceLabel =
+                  doc && isBoth && !doc.reused_from
+                    ? isEditorDoc
+                      ? ' · Teks Editor'
+                      : ' · File PDF'
+                    : '';
+                const reused = doc?.reused_from;
+                const reusedSuffix =
+                  reused?.item_name && reused.item_name.toLowerCase() !== it.name.toLowerCase()
+                    ? ` · ${reused.item_name}`
+                    : '';
+
+                return (
+                  <article key={it.id} className="space-y-3 p-4">
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-muted font-mono text-xs font-semibold text-foreground">
+                          {it.number}
+                        </span>
+                        <div className="min-w-0">
+                          <h3 className="text-[15px] font-semibold leading-snug text-foreground">{it.name}</h3>
+                          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <KindBadge kind={it.kind} />
+                            <FormatBadge format={it.format} />
+                          </div>
+                        </div>
+                      </div>
+                      {it.uploaded ? (
+                        <Badge className="shrink-0 gap-1 rounded-md bg-[var(--status-green-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--status-green)] hover:bg-[var(--status-green-bg)]">
+                          <CheckCircle className="size-3.5" weight="fill" aria-hidden="true" />
+                          <span>Diunggah</span>
+                        </Badge>
+                      ) : (
+                        <Badge className="shrink-0 gap-1 rounded-md bg-[var(--status-red-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--status-red)] hover:bg-[var(--status-red-bg)]">
+                          <Clock className="size-3.5" weight="duotone" aria-hidden="true" />
+                          <span>Belum</span>
+                        </Badge>
+                      )}
+                    </div>
+
+                    {it.description && (
+                      <div>
+                        <p
+                          className={`text-[13px] leading-relaxed text-muted-foreground ${
+                            isLong && !isExpanded ? 'line-clamp-2' : ''
+                          }`}
+                        >
+                          {it.description}
+                        </p>
+                        {isLong && (
+                          <button
+                            type="button"
+                            onClick={() => setExpandedDesc((prev) => ({ ...prev, [it.id]: !prev[it.id] }))}
+                            className="mt-1 text-[13px] font-semibold text-primary hover:underline"
+                          >
+                            {isExpanded ? 'Sembunyikan' : 'Selengkapnya'}
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {doc && (
+                      <div className="space-y-0.5 rounded-xl border border-border/70 bg-muted/35 px-3.5 py-2.5 text-[13px]">
+                        <p className="truncate font-semibold text-foreground" title={doc.file_name}>
+                          {doc.file_name}
+                        </p>
+                        <p className="tabular-nums text-muted-foreground">
+                          {fmtBytes(doc.size_bytes)} · {doc.page_count} hlm{sourceLabel}
+                        </p>
+                        {reused && (
+                          <p className="font-medium text-primary">
+                            Salinan dari:{' '}
+                            {reused.activity_id ? (
+                              <Link to={`/kegiatan/${reused.activity_id}`} className="underline">
+                                {reused.activity_name} ({reused.activity_code})
+                              </Link>
+                            ) : (
+                              <span>
+                                {reused.activity_name} ({reused.activity_code})
+                              </span>
+                            )}
+                            {reusedSuffix}
+                          </p>
+                        )}
+                        <p className="text-xs tabular-nums text-muted-foreground">
+                          {doc.uploader
+                            ? `${fmtDateTime(doc.updated_at)} · ${doc.uploader}`
+                            : fmtDateTime(doc.updated_at)}
+                        </p>
+                      </div>
+                    )}
+
+                    {renderChecklistActions(it, false)}
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Desktop semantic checklist table */}
+            <div className="hidden overflow-x-auto lg:block">
+              <Table className="min-w-[860px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[76px] text-center">Nomor</TableHead>
-                    <TableHead className="min-w-[240px]">Nama Dokumen</TableHead>
-                    <TableHead className="w-[155px]">Status</TableHead>
-                    <TableHead className="min-w-[210px]">File</TableHead>
-                    <TableHead className="min-w-[220px]">Aksi</TableHead>
+                    <TableHead className="w-[68px] text-center">No.</TableHead>
+                    <TableHead className="min-w-[260px]">Nama Dokumen</TableHead>
+                    <TableHead className="w-[165px]">Status</TableHead>
+                    <TableHead className="min-w-[220px]">Berkas</TableHead>
+                    <TableHead className="min-w-[240px]">Aksi</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -419,8 +685,6 @@ export function DetailPage() {
                     const doc = it.document;
                     const isBoth = it.format === 'both';
                     const isEditorDoc = doc?.source === 'editor';
-                    const allowPdf = it.format === 'pdf' || isBoth;
-                    const allowEditor = it.format === 'editor' || isBoth;
                     const isLong = Boolean(it.description && it.description.length > 140);
                     const isExpanded = Boolean(expandedDesc[it.id]);
                     const sourceLabel =
@@ -437,16 +701,18 @@ export function DetailPage() {
 
                     return (
                       <TableRow key={it.id} className="cv-row">
-                        <TableCell className="text-center font-medium">{it.number}</TableCell>
-                        <TableCell className="min-w-[240px] whitespace-normal">
+                        <TableCell className="text-center font-mono text-sm font-semibold text-muted-foreground">
+                          {it.number}
+                        </TableCell>
+                        <TableCell className="min-w-[260px] whitespace-normal">
                           <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
-                            <span>{it.name}</span>
+                            <span className="text-[15px]">{it.name}</span>
                             <KindBadge kind={it.kind} />
                             <FormatBadge format={it.format} />
                           </div>
                           {it.description && (
                             <p
-                              className={`mt-1 text-xs leading-relaxed text-muted-foreground ${
+                              className={`mt-1 text-[13px] leading-relaxed text-muted-foreground ${
                                 isLong && !isExpanded ? 'line-clamp-2' : ''
                               }`}
                             >
@@ -459,7 +725,7 @@ export function DetailPage() {
                               onClick={() =>
                                 setExpandedDesc((prev) => ({ ...prev, [it.id]: !prev[it.id] }))
                               }
-                              className="mt-0.5 text-xs font-medium text-primary hover:underline"
+                              className="mt-0.5 text-[13px] font-semibold text-primary hover:underline"
                             >
                               {isExpanded ? 'Sembunyikan' : 'Selengkapnya'}
                             </button>
@@ -467,27 +733,28 @@ export function DetailPage() {
                         </TableCell>
                         <TableCell className="whitespace-nowrap">
                           {it.uploaded ? (
-                            <Badge className="gap-1 bg-[var(--status-green-bg)] text-[var(--status-green)] hover:bg-[var(--status-green-bg)]">
-                              <Check className="size-3" aria-hidden="true" />
-                              Sudah Diunggah
+                            <Badge className="gap-1.5 rounded-md bg-[var(--status-green-bg)] px-2.5 py-1 text-[13px] font-semibold text-[var(--status-green)] hover:bg-[var(--status-green-bg)]">
+                              <CheckCircle className="size-3.5" weight="fill" aria-hidden="true" />
+                              <span>Sudah Diunggah</span>
                             </Badge>
                           ) : (
-                            <Badge className="bg-[var(--status-red-bg)] text-[var(--status-red)] hover:bg-[var(--status-red-bg)]">
-                              Belum Diunggah
+                            <Badge className="gap-1.5 rounded-md bg-[var(--status-red-bg)] px-2.5 py-1 text-[13px] font-semibold text-[var(--status-red)] hover:bg-[var(--status-red-bg)]">
+                              <Clock className="size-3.5" weight="duotone" aria-hidden="true" />
+                              <span>Belum Diunggah</span>
                             </Badge>
                           )}
                         </TableCell>
-                        <TableCell className="min-w-[200px] whitespace-normal">
+                        <TableCell className="min-w-[220px] whitespace-normal">
                           {doc ? (
-                            <div className="space-y-0.5">
-                              <p className="truncate text-xs font-semibold text-foreground" title={doc.file_name}>
+                            <div className="space-y-0.5 text-[13px]">
+                              <p className="truncate font-semibold text-foreground" title={doc.file_name}>
                                 {doc.file_name}
                               </p>
-                              <p className="text-xs text-muted-foreground">
+                              <p className="tabular-nums text-muted-foreground">
                                 {fmtBytes(doc.size_bytes)} · {doc.page_count} hlm{sourceLabel}
                               </p>
                               {reused && (
-                                <p className="text-xs font-medium text-primary">
+                                <p className="font-medium text-primary">
                                   Salinan dari:{' '}
                                   {reused.activity_id ? (
                                     <Link to={`/kegiatan/${reused.activity_id}`} className="underline">
@@ -501,124 +768,17 @@ export function DetailPage() {
                                   {reusedSuffix}
                                 </p>
                               )}
-                              <p className="text-xs text-muted-foreground">
+                              <p className="text-xs tabular-nums text-muted-foreground">
                                 {doc.uploader
                                   ? `${fmtDateTime(doc.updated_at)} · ${doc.uploader}`
                                   : fmtDateTime(doc.updated_at)}
                               </p>
                             </div>
                           ) : (
-                            <span className="text-muted-foreground">-</span>
+                            <span className="text-sm text-muted-foreground">-</span>
                           )}
                         </TableCell>
-                        <TableCell>
-                          <div className="flex flex-wrap gap-1.5">
-                            {!doc && allowPdf && detail.permissions.can_upload && (
-                              <AnimateIcon animateOnHover asChild>
-                                <Button type="button" size="sm" onClick={() => setUploadItem(it)}>
-                                  <Upload size={14} className="size-3.5" aria-hidden="true" />
-                                  <span>{isBoth ? 'Unggah PDF' : 'Unggah'}</span>
-                                </Button>
-                              </AnimateIcon>
-                            )}
-                            {!doc && allowEditor && detail.permissions.can_upload && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant={isBoth ? 'secondary' : 'default'}
-                                onClick={() => setEditorItem(it)}
-                              >
-                                <Pencil className="size-3.5" aria-hidden="true" />
-                                <span>Isi Editor</span>
-                              </Button>
-                            )}
-                            {!doc && detail.permissions.can_upload && (
-                              <AnimateIcon animateOnHover asChild>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="secondary"
-                                  title="Ambil file PDF dari kegiatan lain"
-                                  onClick={() => setReuseItem(it)}
-                                >
-                                  <Archive size={14} className="size-3.5" aria-hidden="true" />
-                                  <span>Ambil Arsip</span>
-                                </Button>
-                              </AnimateIcon>
-                            )}
-
-                            {doc && allowEditor && detail.permissions.can_upload && isEditorDoc && (
-                              <Button type="button" size="sm" onClick={() => setEditorItem(it)}>
-                                <Pencil className="size-3.5" aria-hidden="true" />
-                                <span>Edit Isi</span>
-                              </Button>
-                            )}
-                            {doc && (
-                              <Button asChild size="sm" variant="outline">
-                                <a
-                                  href={`/api/documents/${doc.id}/file`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                >
-                                  <Eye className="size-3.5" aria-hidden="true" />
-                                  <span>Lihat</span>
-                                </a>
-                              </Button>
-                            )}
-                            {doc && allowPdf && detail.permissions.can_upload && (
-                              <AnimateIcon animateOnHover asChild>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="secondary"
-                                  onClick={() => setUploadItem(it)}
-                                >
-                                  <RefreshCw size={14} className="size-3.5" aria-hidden="true" />
-                                  <span>{isEditorDoc ? 'Ganti PDF' : 'Ganti File'}</span>
-                                </Button>
-                              </AnimateIcon>
-                            )}
-                            {doc && allowEditor && detail.permissions.can_upload && !isEditorDoc && (
-                              <Button
-                                type="button"
-                                size="sm"
-                                variant="secondary"
-                                onClick={() => setEditorItem(it)}
-                              >
-                                <Pencil className="size-3.5" aria-hidden="true" />
-                                <span>Ganti Editor</span>
-                              </Button>
-                            )}
-                            {doc && detail.permissions.can_upload && (
-                              <AnimateIcon animateOnHover asChild>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="secondary"
-                                  title="Ganti dari arsip kegiatan lain"
-                                  onClick={() => setReuseItem(it)}
-                                >
-                                  <Archive size={14} className="size-3.5" aria-hidden="true" />
-                                  <span>Ambil Arsip</span>
-                                </Button>
-                              </AnimateIcon>
-                            )}
-                            {doc && detail.permissions.can_delete_document && (
-                              <AnimateIcon animateOnHover asChild>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  className="border-[var(--status-red-solid)]/40 text-[var(--status-red)] hover:bg-[var(--status-red-bg)]"
-                                  onClick={() => setDeleteDocItem(it)}
-                                >
-                                  <Trash2 size={14} className="size-3.5" aria-hidden="true" />
-                                  <span>Hapus</span>
-                                </Button>
-                              </AnimateIcon>
-                            )}
-                          </div>
-                        </TableCell>
+                        <TableCell className="whitespace-normal">{renderChecklistActions(it, true)}</TableCell>
                       </TableRow>
                     );
                   })}
@@ -633,12 +793,12 @@ export function DetailPage() {
                 <LoadingState label="Memuat riwayat perubahan..." />
               ) : !history || history.length === 0 ? (
                 <EmptyState
-                  title="Belum ada riwayat"
-                  hint="Pembuatan, perubahan, unggahan, dan penghapusan dokumen tercatat di sini."
-                  icon={<Clock className="size-5" />}
+                  title="Belum ada riwayat perubahan"
+                  hint="Pembuatan, pembaruan kegiatan, unggahan, dan penghapusan dokumen tercatat otomatis di sini."
+                  icon={<ClockCounterClockwise className="size-6" weight="duotone" aria-hidden="true" />}
                 />
               ) : (
-                <ul className="divide-y">
+                <ul className="divide-y divide-border/75">
                   {history.map((entry, idx) => {
                     const badge = ACTION_BADGE[entry.action] || {
                       label: entry.action,
@@ -647,22 +807,24 @@ export function DetailPage() {
                     return (
                       <li
                         key={`${entry.created_at}-${idx}`}
-                        className="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-start"
+                        className="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-start"
                       >
-                        <Badge className={`w-fit shrink-0 ${badge.cls}`}>{badge.label}</Badge>
+                        <Badge className={`w-fit shrink-0 rounded-md px-2.5 py-0.5 text-xs font-semibold ${badge.cls}`}>
+                          {badge.label}
+                        </Badge>
                         <div className="min-w-0 flex-1 text-sm">
-                          <p>
+                          <p className="text-foreground">
                             <strong>{entry.username || 'Sistem'}</strong>{' '}
                             {ACTION_TEXT[entry.action] || entry.action}: <strong>{entry.item_name}</strong>
                           </p>
                           {entry.file_name && (
-                            <p className="text-xs text-muted-foreground">
+                            <p className="mt-0.5 text-[13px] tabular-nums text-muted-foreground">
                               {entry.file_name}
                               {entry.size_bytes ? ` · ${fmtBytes(entry.size_bytes)}` : ''}
                             </p>
                           )}
                         </div>
-                        <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
+                        <span className="shrink-0 whitespace-nowrap text-[13px] tabular-nums text-muted-foreground">
                           {fmtDateTime(entry.created_at)}
                         </span>
                       </li>

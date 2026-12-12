@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Clock, RotateCcw, Search } from 'lucide-react';
-import { AnimateIcon } from '@animate-ui/react/icons';
-import { RefreshCw } from '@/components/animate-ui/icons/refresh-cw';
+import {
+  ArrowCounterClockwise,
+  ArrowsClockwise,
+  ClockCounterClockwise,
+  MagnifyingGlass,
+} from '@phosphor-icons/react';
 import { api } from '@/lib/api';
 import { fmtBytes, fmtDateTime, timeAgo } from '@/lib/format';
 import { useAuth } from '@/context/AuthContext';
@@ -47,7 +50,7 @@ const ACTION_META: Record<string, { label: string; verb: string; cls: string }> 
   catalog_delete: { label: 'Hapus Katalog', verb: 'menghapus katalog dokumen', cls: 'bg-[var(--status-red-bg)] text-[var(--status-red)]' },
   checklist_add: { label: 'Tambah Checklist', verb: 'menambahkan dokumen ke checklist', cls: 'bg-[var(--status-green-bg)] text-[var(--status-green)]' },
   checklist_remove: { label: 'Hapus Checklist', verb: 'melepas dokumen dari checklist', cls: 'bg-[var(--status-red-bg)] text-[var(--status-red)]' },
-  login: { label: 'Masuk', verb: 'masuk ke sistem', cls: 'bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300' },
+  login: { label: 'Masuk', verb: 'masuk ke sistem', cls: 'bg-sky-100 text-sky-900 dark:bg-sky-950/75 dark:text-sky-200' },
   logout: { label: 'Keluar', verb: 'keluar dari sistem', cls: 'bg-muted text-muted-foreground' },
 };
 
@@ -145,34 +148,42 @@ export function AdminLogsPage() {
   return (
     <div className="page-enter w-full space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Log Aktivitas</h1>
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Log Aktivitas</h1>
           <p className="mt-1 text-sm text-muted-foreground">
             Catatan permanen seluruh aktivitas sistem (kegiatan, dokumen, kategori, akun, dan akses) beserta waktu dan pelakunya.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Badge variant="outline">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Badge
+            variant="secondary"
+            className="rounded-full bg-primary/10 px-3.5 py-1 text-[13px] font-semibold tabular-nums text-primary hover:bg-primary/10"
+          >
             {hasFilter ? `${filtered.length} dari ${totalLogs} log` : `${totalLogs} log tercatat`}
           </Badge>
-          <AnimateIcon animateOnHover asChild>
-            <Button type="button" variant="secondary" onClick={() => void load()}>
-              <RefreshCw size={16} className="size-4" aria-hidden="true" />
-              <span>Muat Ulang</span>
-            </Button>
-          </AnimateIcon>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={loading}
+            onClick={() => void load()}
+            className="min-h-10 rounded-full px-4 text-sm font-semibold"
+          >
+            <ArrowsClockwise className="size-4" weight="bold" aria-hidden="true" />
+            <span>Muat Ulang</span>
+          </Button>
         </div>
       </div>
 
-      <Card className="overflow-hidden gap-0 py-0">
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] items-end gap-3 border-b px-5 py-4">
+      <Card className="gap-0 overflow-hidden py-0">
+        <div className="grid grid-cols-1 gap-3 border-b border-border/75 px-5 py-4 sm:grid-cols-2 lg:grid-cols-6">
           <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="log-search" className="text-xs">
+            <Label htmlFor="log-search" className="text-[13px] font-semibold text-foreground/85">
               Cari log
             </Label>
             <div className="relative">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              <MagnifyingGlass
+                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+                weight="bold"
                 aria-hidden="true"
               />
               <Input
@@ -183,13 +194,13 @@ export function AdminLogsPage() {
                   setQ(e.target.value);
                   setCurrentPage(1);
                 }}
-                className="pl-9"
+                className="h-10 rounded-xl pl-10 text-[15px]"
               />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="log-action" className="text-xs">
+            <Label htmlFor="log-action" className="text-[13px] font-semibold text-foreground/85">
               Aksi
             </Label>
             <Select
@@ -199,7 +210,7 @@ export function AdminLogsPage() {
                 setCurrentPage(1);
               }}
             >
-              <SelectTrigger id="log-action" className="w-full">
+              <SelectTrigger id="log-action" className="h-10 w-full rounded-xl text-sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -214,7 +225,7 @@ export function AdminLogsPage() {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="log-actor" className="text-xs">
+            <Label htmlFor="log-actor" className="text-[13px] font-semibold text-foreground/85">
               Pelaku
             </Label>
             <Select
@@ -224,7 +235,7 @@ export function AdminLogsPage() {
                 setCurrentPage(1);
               }}
             >
-              <SelectTrigger id="log-actor" className="w-full">
+              <SelectTrigger id="log-actor" className="h-10 w-full rounded-xl text-sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -239,7 +250,7 @@ export function AdminLogsPage() {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="log-from" className="text-xs">
+            <Label htmlFor="log-from" className="text-[13px] font-semibold text-foreground/85">
               Dari tanggal
             </Label>
             <Input
@@ -250,11 +261,12 @@ export function AdminLogsPage() {
                 setDateFrom(e.target.value);
                 setCurrentPage(1);
               }}
+              className="h-10 rounded-xl text-sm"
             />
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="log-to" className="text-xs">
+            <Label htmlFor="log-to" className="text-[13px] font-semibold text-foreground/85">
               Sampai tanggal
             </Label>
             <div className="flex gap-2">
@@ -266,6 +278,7 @@ export function AdminLogsPage() {
                   setDateTo(e.target.value);
                   setCurrentPage(1);
                 }}
+                className="h-10 rounded-xl text-sm"
               />
               {hasFilter && (
                 <Button
@@ -275,8 +288,9 @@ export function AdminLogsPage() {
                   title="Reset filter"
                   aria-label="Reset filter"
                   onClick={resetFilters}
+                  className="size-10 shrink-0 rounded-xl"
                 >
-                  <RotateCcw className="size-4" aria-hidden="true" />
+                  <ArrowCounterClockwise className="size-4" weight="bold" aria-hidden="true" />
                 </Button>
               )}
             </div>
@@ -290,19 +304,93 @@ export function AdminLogsPage() {
             title={hasFilter ? 'Tidak ada log yang sesuai filter' : 'Belum ada log aktivitas'}
             hint={
               hasFilter
-                ? 'Ubah atau reset filter untuk melihat riwayat lainnya.'
-                : 'Setiap pembuatan kegiatan dan pengelolaan dokumen akan tercatat di sini.'
+                ? 'Ubah kata kunci atau reset filter untuk melihat riwayat aktivitas lainnya.'
+                : 'Setiap pembuatan kegiatan dan pengelolaan dokumen akan tercatat otomatis di sini.'
             }
-            icon={<Clock className="size-5" />}
+            icon={<ClockCounterClockwise className="size-6" weight="duotone" aria-hidden="true" />}
+            action={
+              hasFilter ? (
+                <Button type="button" variant="outline" onClick={resetFilters} className="min-h-10 rounded-full px-5">
+                  Reset filter
+                </Button>
+              ) : undefined
+            }
           />
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <Table className="min-w-[840px]">
+            {/* Mobile stacked audit cards */}
+            <div className="divide-y divide-border/75 md:hidden">
+              {pageRows.map((row, idx) => {
+                const meta = ACTION_META[row.action] || {
+                  label: row.action,
+                  verb: row.action,
+                  cls: 'bg-muted text-muted-foreground',
+                };
+                const subInfo = [row.category_name, row.subcategory_name].filter(Boolean).join(' · ');
+                const isActivityLog = Boolean(row.activity_id || row.activity_name);
+
+                return (
+                  <article key={row.id ?? `${row.created_at}-${idx}`} className="space-y-2 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Badge className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${meta.cls}`}>
+                        {meta.label}
+                      </Badge>
+                      <span className="text-xs tabular-nums text-muted-foreground">
+                        {fmtDateTime(row.created_at)} · {timeAgo(row.created_at)}
+                      </span>
+                    </div>
+
+                    <div className="text-sm text-foreground">
+                      <strong>{row.username || 'Sistem'}</strong> {meta.verb}:{' '}
+                      <strong>{row.item_name}</strong>
+                    </div>
+
+                    <div className="space-y-0.5 text-[13px]">
+                      {row.activity_id ? (
+                        <Link
+                          to={`/kegiatan/${row.activity_id}`}
+                          className="font-semibold text-primary hover:underline"
+                        >
+                          {row.activity_name}
+                        </Link>
+                      ) : isActivityLog ? (
+                        <span className="font-semibold text-foreground">
+                          {row.activity_name}{' '}
+                          <span className="text-xs font-normal text-muted-foreground">(Dihapus)</span>
+                        </span>
+                      ) : (
+                        <span className="font-semibold text-foreground">
+                          {ENTITY_LABEL[row.entity_type || ''] || row.category_name || 'Sistem'}
+                        </span>
+                      )}
+
+                      {(row.activity_code || subInfo) && (
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                          {row.activity_code && <span className="font-mono">{row.activity_code}</span>}
+                          {row.activity_code && subInfo && <span aria-hidden="true">·</span>}
+                          {subInfo && <span>{subInfo}</span>}
+                        </div>
+                      )}
+                      {row.detail && <p className="text-xs text-muted-foreground">{row.detail}</p>}
+                      {row.file_name && (
+                        <p className="truncate text-xs tabular-nums text-muted-foreground">
+                          {row.file_name}
+                          {row.size_bytes ? ` · ${fmtBytes(row.size_bytes)}` : ''}
+                        </p>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Desktop & tablet semantic table */}
+            <div className="hidden overflow-x-auto md:block">
+              <Table className="min-w-[860px]">
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[170px]">Waktu</TableHead>
-                    <TableHead className="w-[140px]">Aksi</TableHead>
+                    <TableHead className="w-[180px]">Waktu</TableHead>
+                    <TableHead className="w-[155px]">Aksi</TableHead>
                     <TableHead className="w-[150px]">Pelaku</TableHead>
                     <TableHead className="min-w-[220px]">Objek / Kegiatan</TableHead>
                     <TableHead className="min-w-[240px]">Rincian</TableHead>
@@ -315,20 +403,22 @@ export function AdminLogsPage() {
                       verb: row.action,
                       cls: 'bg-muted text-muted-foreground',
                     };
-                    const subInfo = [row.activity_code, row.category_name, row.subcategory_name]
-                      .filter(Boolean)
-                      .join(' · ');
+                    const subInfo = [row.category_name, row.subcategory_name].filter(Boolean).join(' · ');
                     const isActivityLog = Boolean(row.activity_id || row.activity_name);
                     return (
                       <TableRow key={row.id ?? `${row.created_at}-${idx}`} className="cv-row">
                         <TableCell className="whitespace-nowrap">
-                          <div className="text-xs font-medium">{fmtDateTime(row.created_at)}</div>
-                          <div className="text-[11px] text-muted-foreground">{timeAgo(row.created_at)}</div>
+                          <div className="text-[13px] font-semibold tabular-nums text-foreground">
+                            {fmtDateTime(row.created_at)}
+                          </div>
+                          <div className="text-xs text-muted-foreground">{timeAgo(row.created_at)}</div>
                         </TableCell>
                         <TableCell className="whitespace-nowrap">
-                          <Badge className={meta.cls}>{meta.label}</Badge>
+                          <Badge className={`rounded-md px-2.5 py-0.5 text-xs font-semibold ${meta.cls}`}>
+                            {meta.label}
+                          </Badge>
                         </TableCell>
-                        <TableCell className="whitespace-nowrap font-semibold">
+                        <TableCell className="whitespace-nowrap text-sm font-semibold text-foreground">
                           {row.username || 'Sistem'}
                         </TableCell>
                         <TableCell className="whitespace-normal">
@@ -342,24 +432,32 @@ export function AdminLogsPage() {
                           ) : isActivityLog ? (
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-semibold text-foreground">{row.activity_name}</span>
-                              <span className="text-[11px] text-muted-foreground">(Dihapus)</span>
+                              <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                                Dihapus
+                              </span>
                             </div>
                           ) : (
                             <span className="font-semibold text-foreground">
                               {ENTITY_LABEL[row.entity_type || ''] || row.category_name || 'Sistem'}
                             </span>
                           )}
-                          {subInfo && <div className="text-xs text-muted-foreground">{subInfo}</div>}
+                          {(row.activity_code || subInfo) && (
+                            <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                              {row.activity_code && <span className="font-mono">{row.activity_code}</span>}
+                              {row.activity_code && subInfo && <span aria-hidden="true">·</span>}
+                              {subInfo && <span>{subInfo}</span>}
+                            </div>
+                          )}
                         </TableCell>
                         <TableCell className="whitespace-normal">
-                          <div className="text-sm">
+                          <div className="text-sm text-foreground">
                             {meta.verb}: <strong>{row.item_name}</strong>
                           </div>
                           {row.detail && (
-                            <div className="text-xs text-muted-foreground">{row.detail}</div>
+                            <div className="mt-0.5 text-[13px] text-muted-foreground">{row.detail}</div>
                           )}
                           {row.file_name && (
-                            <div className="text-xs text-muted-foreground">
+                            <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">
                               {row.file_name}
                               {row.size_bytes ? ` · ${fmtBytes(row.size_bytes)}` : ''}
                             </div>
@@ -373,9 +471,9 @@ export function AdminLogsPage() {
             </div>
 
             {pageCount > 1 && (
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3 text-xs text-muted-foreground">
-                <span>
-                  Menampilkan {start + 1}-{Math.min(start + PAGE_SIZE, filtered.length)} dari {filtered.length} log
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/75 px-5 py-3.5 text-sm text-muted-foreground">
+                <span className="tabular-nums">
+                  Menampilkan {start + 1}–{Math.min(start + PAGE_SIZE, filtered.length)} dari {filtered.length} log
                 </span>
                 <div className="flex items-center gap-2">
                   <Button
@@ -384,11 +482,12 @@ export function AdminLogsPage() {
                     size="sm"
                     disabled={safePage <= 1}
                     onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                    className="min-h-9 rounded-full px-3.5"
                   >
                     Sebelumnya
                   </Button>
-                  <span>
-                    Halaman {safePage} dari {pageCount}
+                  <span className="px-1 text-[13px] font-medium tabular-nums text-foreground">
+                    {safePage} / {pageCount}
                   </span>
                   <Button
                     type="button"
@@ -396,6 +495,7 @@ export function AdminLogsPage() {
                     size="sm"
                     disabled={safePage >= pageCount}
                     onClick={() => setCurrentPage((p) => Math.min(pageCount, p + 1))}
+                    className="min-h-9 rounded-full px-3.5"
                   >
                     Berikutnya
                   </Button>

@@ -48,12 +48,12 @@ export function LoginPage() {
         <div className="mx-auto my-auto w-full max-w-lg space-y-8">
           <div className="flex items-center gap-3.5">
             <img
-              src="/asset/logo-bps.png"
+              src="/asset/logo-bps.svg"
               alt="Logo BPS Kota Bontang"
-              width={48}
-              height={48}
+              width={54}
+              height={42}
               fetchPriority="high"
-              className="size-12 shrink-0 object-contain"
+              className="h-11 w-auto shrink-0 object-contain"
             />
             <div>
               <p className="text-sm font-bold tracking-wide">BPS KOTA BONTANG</p>

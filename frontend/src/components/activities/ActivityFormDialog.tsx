@@ -105,10 +105,12 @@ export function ActivityFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>{isEdit ? 'Edit Kegiatan' : 'Tambah Kegiatan'}</DialogTitle>
-          <DialogDescription>
+          <DialogTitle className="font-display text-xl font-bold">
+            {isEdit ? 'Edit Kegiatan' : 'Tambah Kegiatan'}
+          </DialogTitle>
+          <DialogDescription className="text-sm">
             Lengkapi informasi kegiatan dan pilih akun Admin atau PIC yang bertanggung jawab.
           </DialogDescription>
         </DialogHeader>
@@ -117,29 +119,38 @@ export function ActivityFormDialog({
           {error && <ErrorAlert message={error} />}
 
           <div className="space-y-1.5">
-            <Label htmlFor="act-name">Nama kegiatan</Label>
+            <Label htmlFor="act-name" className="text-sm font-semibold">
+              Nama kegiatan
+            </Label>
             <Input
               id="act-name"
+              placeholder="Contoh: Rapat Koordinasi Sensus Ekonomi"
               maxLength={200}
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
+              className="h-10 rounded-xl text-[15px]"
             />
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="act-start">Tanggal mulai</Label>
+              <Label htmlFor="act-start" className="text-sm font-semibold">
+                Tanggal mulai
+              </Label>
               <Input
                 id="act-start"
                 type="date"
                 required
                 value={startDate}
                 onChange={(e) => handleStartDateChange(e.target.value)}
+                className="h-10 rounded-xl text-sm"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="act-end">Tanggal selesai</Label>
+              <Label htmlFor="act-end" className="text-sm font-semibold">
+                Tanggal selesai
+              </Label>
               <Input
                 id="act-end"
                 type="date"
@@ -147,25 +158,32 @@ export function ActivityFormDialog({
                 required
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
+                className="h-10 rounded-xl text-sm"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="act-location">Tempat kegiatan</Label>
+              <Label htmlFor="act-location" className="text-sm font-semibold">
+                Tempat kegiatan
+              </Label>
               <Input
                 id="act-location"
+                placeholder="Contoh: Aula BPS Kota Bontang"
                 maxLength={200}
                 required
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
+                className="h-10 rounded-xl text-[15px]"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="act-pic">PIC</Label>
+              <Label htmlFor="act-pic" className="text-sm font-semibold">
+                PIC
+              </Label>
               <Select value={picUserId} onValueChange={setPicUserId}>
-                <SelectTrigger id="act-pic" className="w-full">
+                <SelectTrigger id="act-pic" className="h-10 w-full rounded-xl text-sm">
                   <SelectValue placeholder="Pilih PIC (Admin / PIC)" />
                 </SelectTrigger>
                 <SelectContent>
@@ -175,7 +193,7 @@ export function ActivityFormDialog({
                       <SelectItem key={pic.id} value={String(pic.id)} disabled={disabled}>
                         {pic.full_name}
                         {pic.role_label ? ` (${pic.role_label})` : ''}
-                        {pic.is_active ? '' : ' — nonaktif'}
+                        {pic.is_active ? '' : ' (nonaktif)'}
                       </SelectItem>
                     );
                   })}
@@ -185,21 +203,30 @@ export function ActivityFormDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="act-notes">Keterangan tambahan</Label>
+            <Label htmlFor="act-notes" className="text-sm font-semibold">
+              Keterangan tambahan
+            </Label>
             <Textarea
               id="act-notes"
+              placeholder="Catatan opsional terkait pelaksanaan atau dokumen kegiatan"
               maxLength={2000}
               rows={3}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
+              className="rounded-xl text-[15px]"
             />
           </div>
 
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <DialogFooter className="gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => onOpenChange(false)}
+              className="min-h-10 rounded-full px-5"
+            >
               Batal
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" disabled={saving} className="min-h-10 rounded-full px-6 font-semibold">
               {saving ? 'Menyimpan...' : 'Simpan'}
             </Button>
           </DialogFooter>

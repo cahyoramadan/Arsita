@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
-import { AlertTriangle, FileText, X } from 'lucide-react';
-import { AnimateIcon } from '@animate-ui/react/icons';
-import { Upload } from '@/components/animate-ui/icons/upload';
+import { FilePdf, UploadSimple, Warning, X } from '@phosphor-icons/react';
 import { api, ApiError } from '@/lib/api';
 import { cleanFilenamePart, fmtBytes } from '@/lib/format';
 import { useAuth } from '@/context/AuthContext';
@@ -101,18 +99,20 @@ export function UploadDocumentDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !uploading && onOpenChange(next)}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="rounded-2xl sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{isReplace ? 'Ganti Dokumen' : 'Unggah Dokumen'}</DialogTitle>
-          <DialogDescription>
+          <DialogTitle className="font-display text-xl font-bold">
+            {isReplace ? 'Ganti Dokumen' : 'Unggah Dokumen'}
+          </DialogTitle>
+          <DialogDescription className="text-sm">
             {item.name} · Format PDF maksimal {maxMb} MB.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           {replacesEditor && (
-            <div className="flex items-start gap-2.5 rounded-lg border border-[var(--status-orange-solid)]/30 bg-[var(--status-orange-bg)] px-3.5 py-2.5 text-xs text-[var(--status-orange)]">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <div className="flex items-start gap-2.5 rounded-xl border border-[var(--status-orange-solid)]/30 bg-[var(--status-orange-bg)] px-3.5 py-3 text-[13px] text-[var(--status-orange)]">
+              <Warning className="mt-0.5 size-4 shrink-0" weight="fill" aria-hidden="true" />
               <span>
                 Dokumen saat ini dibuat melalui Teks Editor. Mengunggah file PDF akan menggantikan isi Teks Editor dan gambar di dalamnya.
               </span>
@@ -120,7 +120,7 @@ export function UploadDocumentDialog({
           )}
 
           {isReplace && item.document && !replacesEditor && (
-            <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+            <p className="rounded-xl bg-muted/70 px-3.5 py-2.5 text-[13px] text-muted-foreground">
               File saat ini: <strong className="text-foreground">{item.document.file_name}</strong>
             </p>
           )}
@@ -143,20 +143,22 @@ export function UploadDocumentDialog({
             }}
             onDragLeave={() => setDragging(false)}
             onDrop={handleDrop}
-            className={`flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-6 text-center transition-colors ${
+            className={`flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed p-6 text-center transition-colors ${
               dragging ? 'border-primary bg-accent/60' : 'border-border bg-muted/30'
             }`}
           >
-            <div className="grid size-11 place-items-center rounded-full bg-accent text-primary">
-              <Upload size={20} className="size-5" animate={dragging} aria-hidden="true" />
+            <div className="grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
+              <UploadSimple className="size-6" weight="duotone" aria-hidden="true" />
             </div>
-            <p className="text-sm font-medium text-foreground">Seret & lepaskan file PDF di sini</p>
-            <p className="text-xs text-muted-foreground">Contoh nama: {exampleName}</p>
+            <p className="text-[15px] font-semibold text-foreground">Seret dan lepaskan file PDF di sini</p>
+            <p className="max-w-full truncate text-[13px] text-muted-foreground" title={exampleName}>
+              Contoh nama: {exampleName}
+            </p>
             <Button
               type="button"
-              variant="secondary"
+              variant="outline"
               size="sm"
-              className="mt-1"
+              className="mt-1 min-h-10 rounded-full px-5 font-semibold"
               onClick={() => inputRef.current?.click()}
             >
               Pilih File PDF
@@ -164,21 +166,22 @@ export function UploadDocumentDialog({
           </div>
 
           {selectedFile && (
-            <div className="flex items-center gap-3 rounded-lg border bg-card px-3.5 py-2.5">
-              <FileText className="size-5 shrink-0 text-primary" aria-hidden="true" />
+            <div className="flex items-center gap-3 rounded-xl border border-border/80 bg-card px-3.5 py-3">
+              <FilePdf className="size-6 shrink-0 text-primary" weight="duotone" aria-hidden="true" />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-foreground">{selectedFile.name}</p>
-                <p className="text-xs text-muted-foreground">{fmtBytes(selectedFile.size)}</p>
+                <p className="truncate text-sm font-semibold text-foreground">{selectedFile.name}</p>
+                <p className="text-xs tabular-nums text-muted-foreground">{fmtBytes(selectedFile.size)}</p>
               </div>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
+                className="size-9 rounded-full"
                 aria-label="Hapus pilihan file"
                 disabled={uploading}
                 onClick={() => setSelectedFile(null)}
               >
-                <X className="size-4" aria-hidden="true" />
+                <X className="size-4" weight="bold" aria-hidden="true" />
               </Button>
             </div>
           )}
@@ -186,16 +189,25 @@ export function UploadDocumentDialog({
           {error && <ErrorAlert message={error} />}
         </div>
 
-        <DialogFooter>
-          <Button type="button" variant="outline" disabled={uploading} onClick={() => onOpenChange(false)}>
+        <DialogFooter className="gap-2 pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={uploading}
+            onClick={() => onOpenChange(false)}
+            className="min-h-10 rounded-full px-5"
+          >
             Batal
           </Button>
-          <AnimateIcon animateOnHover asChild>
-            <Button type="button" disabled={!selectedFile || uploading} onClick={() => void handleSubmit()}>
-              <Upload size={16} className="size-4" aria-hidden="true" />
-              <span>{uploading ? 'Mengunggah...' : isReplace ? 'Ganti Dokumen' : 'Unggah Dokumen'}</span>
-            </Button>
-          </AnimateIcon>
+          <Button
+            type="button"
+            disabled={!selectedFile || uploading}
+            onClick={() => void handleSubmit()}
+            className="min-h-10 rounded-full px-6 font-semibold"
+          >
+            <UploadSimple className="size-4" weight="bold" aria-hidden="true" />
+            <span>{uploading ? 'Mengunggah...' : isReplace ? 'Ganti Dokumen' : 'Unggah Dokumen'}</span>
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

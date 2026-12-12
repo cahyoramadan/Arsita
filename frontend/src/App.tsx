@@ -4,6 +4,7 @@ import { MotionConfig } from 'motion/react';
 import { AnimateUIProvider } from '@animate-ui/react/provider';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ToastProvider } from '@/context/ToastContext';
+import { ThemeProvider } from '@/context/ThemeContext';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { ErrorAlert, LoadingState } from '@/components/common/StatusUI';
 
@@ -147,11 +148,13 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <AnimateUIProvider tempo={0.9} checkAnimation="draw">
         <TooltipProvider>
-          <ToastProvider>
-            <AuthProvider>
-              <AuthenticatedApp />
-            </AuthProvider>
-          </ToastProvider>
+          <ThemeProvider>
+            <ToastProvider>
+              <AuthProvider>
+                <AuthenticatedApp />
+              </AuthProvider>
+            </ToastProvider>
+          </ThemeProvider>
         </TooltipProvider>
       </AnimateUIProvider>
     </MotionConfig>

@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { FileText, Info, Pencil, Search } from 'lucide-react';
-import { AnimateIcon } from '@animate-ui/react/icons';
-import { Plus } from '@/components/animate-ui/icons/plus';
-import { Trash2 } from '@/components/animate-ui/icons/trash-2';
+import {
+  ArrowCounterClockwise,
+  FileText,
+  Info,
+  MagnifyingGlass,
+  PencilSimple,
+  Plus,
+  Trash,
+} from '@phosphor-icons/react';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -91,6 +96,12 @@ export function AdminDocumentsPage() {
     setFormOpen(true);
   }
 
+  function resetFilters() {
+    setQuery('');
+    setKindFilter('all');
+    setFormatFilter('all');
+  }
+
   async function handleSave(e: FormEvent) {
     e.preventDefault();
     setFormError('');
@@ -135,36 +146,39 @@ export function AdminDocumentsPage() {
   return (
     <div className="page-enter w-full space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Kelola Dokumen</h1>
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Kelola Dokumen</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Buat dan tinjau daftar dokumen dalam satu tempat untuk dipetakan pada checklist subkategori.
+            Buat dan tinjau daftar dokumen dalam satu katalog untuk dipetakan pada checklist subkategori.
           </p>
         </div>
-        <AnimateIcon animateOnHover asChild>
-          <Button onClick={() => openForm()}>
-            <Plus size={16} className="size-4" aria-hidden="true" />
-            <span>Dokumen Baru</span>
-          </Button>
-        </AnimateIcon>
+        <Button
+          type="button"
+          className="min-h-11 rounded-full px-5 text-sm font-semibold"
+          onClick={() => openForm()}
+        >
+          <Plus className="size-4" weight="bold" aria-hidden="true" />
+          <span>Dokumen Baru</span>
+        </Button>
       </div>
 
-      <div className="flex items-start gap-2.5 rounded-lg border border-primary/25 bg-accent/60 px-4 py-3 text-xs text-accent-foreground">
-        <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <div className="flex items-start gap-2.5 rounded-2xl border border-primary/20 bg-accent/65 px-4 py-3 text-[13px] text-accent-foreground">
+        <Info className="mt-0.5 size-4 shrink-0" weight="duotone" aria-hidden="true" />
         <span>
           Perubahan definisi berlaku pada semua subkategori yang menggunakan dokumen tersebut. Urutan dokumen tetap diatur per subkategori.
         </span>
       </div>
 
-      <Card className="p-4">
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="doc-search" className="text-xs">
-              Cari Dokumen
+      <Card className="p-5">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="space-y-1.5 sm:col-span-2">
+            <Label htmlFor="doc-search" className="text-[13px] font-semibold text-foreground/85">
+              Cari dokumen
             </Label>
             <div className="relative">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              <MagnifyingGlass
+                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+                weight="bold"
                 aria-hidden="true"
               />
               <Input
@@ -172,17 +186,17 @@ export function AdminDocumentsPage() {
                 placeholder="Cari nama atau ketentuan dokumen..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="pl-9"
+                className="h-10 rounded-xl pl-10 text-[15px]"
               />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="doc-kind-filter" className="text-xs">
+            <Label htmlFor="doc-kind-filter" className="text-[13px] font-semibold text-foreground/85">
               Jenis
             </Label>
             <Select value={kindFilter} onValueChange={setKindFilter}>
-              <SelectTrigger id="doc-kind-filter" className="w-full">
+              <SelectTrigger id="doc-kind-filter" className="h-10 w-full rounded-xl text-sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -194,73 +208,102 @@ export function AdminDocumentsPage() {
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="doc-format-filter" className="text-xs">
+            <Label htmlFor="doc-format-filter" className="text-[13px] font-semibold text-foreground/85">
               Format
             </Label>
-            <Select value={formatFilter} onValueChange={setFormatFilter}>
-              <SelectTrigger id="doc-format-filter" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Semua format</SelectItem>
-                <SelectItem value="pdf">PDF</SelectItem>
-                <SelectItem value="editor">Teks Editor</SelectItem>
-                <SelectItem value="both">PDF / Teks Editor</SelectItem>
-              </SelectContent>
-            </Select>
+            <div className="flex gap-2">
+              <Select value={formatFilter} onValueChange={setFormatFilter}>
+                <SelectTrigger id="doc-format-filter" className="h-10 w-full rounded-xl text-sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Semua format</SelectItem>
+                  <SelectItem value="pdf">PDF</SelectItem>
+                  <SelectItem value="editor">Teks Editor</SelectItem>
+                  <SelectItem value="both">PDF / Teks Editor</SelectItem>
+                </SelectContent>
+              </Select>
+              {hasFilter && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={resetFilters}
+                  title="Reset filter"
+                  aria-label="Reset filter"
+                  className="size-10 shrink-0 rounded-xl"
+                >
+                  <ArrowCounterClockwise className="size-4" weight="bold" aria-hidden="true" />
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </Card>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold text-foreground">Daftar dokumen katalog</p>
-          <p className="text-xs text-muted-foreground">
+          <h2 className="font-display text-lg font-bold text-foreground">Daftar dokumen katalog</h2>
+          <p className="text-sm text-muted-foreground">
             Definisi berikut dibagikan oleh seluruh checklist yang menggunakannya.
           </p>
         </div>
-        <Badge variant="outline">
+        <Badge
+          variant="secondary"
+          className="rounded-full bg-primary/10 px-3.5 py-1 text-[13px] font-semibold tabular-nums text-primary hover:bg-primary/10"
+        >
           {hasFilter ? `${filtered.length} dari ${documents.length} dokumen` : `${documents.length} dokumen`}
         </Badge>
       </div>
 
       {documents.length === 0 ? (
-        <Card>
+        <Card className="p-2">
           <EmptyState
             title="Katalog dokumen kosong"
-            hint="Tambahkan dokumen agar dapat dipilih pada checklist subkategori."
-            icon={<FileText className="size-5" />}
+            hint="Tambahkan dokumen pertama agar dapat dipilih pada checklist subkategori."
+            icon={<FileText className="size-6" weight="duotone" aria-hidden="true" />}
+            action={
+              <Button type="button" className="min-h-10 rounded-full px-5" onClick={() => openForm()}>
+                <Plus className="size-4" weight="bold" aria-hidden="true" />
+                <span>Dokumen Baru</span>
+              </Button>
+            }
           />
         </Card>
       ) : filtered.length === 0 ? (
-        <Card>
+        <Card className="p-2">
           <EmptyState
             title="Tidak ada dokumen yang cocok"
-            hint="Ubah kata kunci pencarian atau filter jenis dan format."
-            icon={<Search className="size-5" />}
+            hint="Ubah kata kunci pencarian atau reset filter jenis dan format."
+            icon={<MagnifyingGlass className="size-6" weight="duotone" aria-hidden="true" />}
+            action={
+              <Button type="button" variant="outline" className="min-h-10 rounded-full px-5" onClick={resetFilters}>
+                Reset filter
+              </Button>
+            }
           />
         </Card>
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {filtered.map((doc) => {
             const inUse = doc.subcategory_count > 0;
             return (
-              <Card key={doc.id} className="cv-row p-4">
+              <Card key={doc.id} className="cv-row p-4 sm:p-5">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="flex min-w-0 items-start gap-3">
-                    <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-primary">
-                      <FileText className="size-4" aria-hidden="true" />
+                  <div className="flex min-w-0 items-start gap-3.5">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                      <FileText className="size-5" weight="duotone" aria-hidden="true" />
                     </span>
-                    <div className="min-w-0 space-y-1">
+                    <div className="min-w-0 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <strong className="text-sm text-foreground">{doc.name}</strong>
+                        <strong className="text-[15px] font-semibold text-foreground">{doc.name}</strong>
                         <KindBadge kind={doc.kind} />
                         <FormatBadge format={doc.format} />
                       </div>
                       {doc.description && (
-                        <p className="text-xs leading-relaxed text-muted-foreground">{doc.description}</p>
+                        <p className="text-sm leading-relaxed text-muted-foreground">{doc.description}</p>
                       )}
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-[13px] font-medium tabular-nums text-muted-foreground">
                         {inUse
                           ? `Digunakan pada ${doc.subcategory_count} subkategori`
                           : 'Belum digunakan pada subkategori'}
@@ -273,26 +316,25 @@ export function AdminDocumentsPage() {
                       type="button"
                       variant="ghost"
                       size="icon"
+                      className="size-9 rounded-full"
                       title="Edit dokumen"
                       aria-label={`Edit ${doc.name}`}
                       onClick={() => openForm(doc)}
                     >
-                      <Pencil className="size-4" aria-hidden="true" />
+                      <PencilSimple className="size-4" weight="duotone" aria-hidden="true" />
                     </Button>
-                    <AnimateIcon animateOnHover={!inUse} asChild>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        disabled={inUse}
-                        title={inUse ? 'Lepas dari semua checklist sebelum menghapus' : 'Hapus dokumen'}
-                        aria-label={`Hapus ${doc.name}`}
-                        className="text-[var(--status-red)] hover:text-[var(--status-red)]"
-                        onClick={() => setDeleting(doc)}
-                      >
-                        <Trash2 size={16} className="size-4" aria-hidden="true" />
-                      </Button>
-                    </AnimateIcon>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      disabled={inUse}
+                      title={inUse ? 'Lepas dari semua checklist sebelum menghapus' : 'Hapus dokumen'}
+                      aria-label={`Hapus ${doc.name}`}
+                      className="size-9 rounded-full text-[var(--status-red)] hover:bg-[var(--status-red-bg)] hover:text-[var(--status-red)]"
+                      onClick={() => setDeleting(doc)}
+                    >
+                      <Trash className="size-4" weight="duotone" aria-hidden="true" />
+                    </Button>
                   </div>
                 </div>
               </Card>
@@ -302,43 +344,55 @@ export function AdminDocumentsPage() {
       )}
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>{editing ? 'Edit Dokumen Katalog' : 'Tambah Dokumen Katalog'}</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="font-display text-xl font-bold">
+              {editing ? 'Edit Dokumen Katalog' : 'Tambah Dokumen Katalog'}
+            </DialogTitle>
+            <DialogDescription className="text-sm">
               Definisi dokumen ini dapat dipakai ulang pada berbagai subkategori checklist.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleSave} className="space-y-4">
             {formError && <ErrorAlert message={formError} />}
             <div className="space-y-1.5">
-              <Label htmlFor="catdoc-name">Nama dokumen</Label>
+              <Label htmlFor="catdoc-name" className="text-sm font-semibold">
+                Nama dokumen
+              </Label>
               <Input
                 id="catdoc-name"
+                placeholder="Contoh: Daftar Hadir Peserta"
                 maxLength={300}
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
+                className="h-10 rounded-xl text-[15px]"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="catdoc-desc">Keterangan / ketentuan</Label>
+              <Label htmlFor="catdoc-desc" className="text-sm font-semibold">
+                Keterangan / ketentuan
+              </Label>
               <Textarea
                 id="catdoc-desc"
+                placeholder="Tuliskan ketentuan atau syarat kelengkapan dokumen"
                 maxLength={4000}
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
+                className="rounded-xl text-[15px]"
               />
-              <p className="text-xs text-muted-foreground">
+              <p className="text-[13px] text-muted-foreground">
                 Jika dokumen hanya diperlukan dalam kondisi tertentu, tuliskan syaratnya di sini dan pilih Opsional.
               </p>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="catdoc-kind">Jenis dokumen</Label>
+                <Label htmlFor="catdoc-kind" className="text-sm font-semibold">
+                  Jenis dokumen
+                </Label>
                 <Select value={kind} onValueChange={(v) => setKind(v as DocumentKind)}>
-                  <SelectTrigger id="catdoc-kind" className="w-full">
+                  <SelectTrigger id="catdoc-kind" className="h-10 w-full rounded-xl text-sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -346,12 +400,14 @@ export function AdminDocumentsPage() {
                     <SelectItem value="opsional">Opsional</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-muted-foreground">Wajib: selalu dihitung. Opsional: tidak dihitung.</p>
+                <p className="text-[13px] text-muted-foreground">Wajib: selalu dihitung. Opsional: tidak dihitung.</p>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="catdoc-format">Format dokumen</Label>
+                <Label htmlFor="catdoc-format" className="text-sm font-semibold">
+                  Format dokumen
+                </Label>
                 <Select value={format} onValueChange={(v) => setFormat(v as DocumentFormat)}>
-                  <SelectTrigger id="catdoc-format" className="w-full">
+                  <SelectTrigger id="catdoc-format" className="h-10 w-full rounded-xl text-sm">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -360,16 +416,21 @@ export function AdminDocumentsPage() {
                     <SelectItem value="both">PDF / Teks Editor</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-muted-foreground">
-                  PDF / Teks Editor memungkinkan unggah .pdf atau tulis di editor.
+                <p className="text-[13px] text-muted-foreground">
+                  PDF / Teks Editor memungkinkan unggah .pdf atau tulis langsung di editor.
                 </p>
               </div>
             </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>
+            <DialogFooter className="gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setFormOpen(false)}
+                className="min-h-10 rounded-full px-5"
+              >
                 Batal
               </Button>
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" disabled={saving} className="min-h-10 rounded-full px-6 font-semibold">
                 {saving ? 'Menyimpan...' : 'Simpan'}
               </Button>
             </DialogFooter>

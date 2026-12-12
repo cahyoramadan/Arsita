@@ -74,8 +74,33 @@ export function fmtDate(iso?: string | null): string {
 export function fmtDateRange(start?: string | null, end?: string | null): string {
   if (!start) return '-';
   const endDate = end || start;
-  if (start.slice(0, 10) === endDate.slice(0, 10)) return fmtDate(start);
-  return `${fmtDate(start)} - ${fmtDate(endDate)}`;
+  const s = start.slice(0, 10);
+  const e = endDate.slice(0, 10);
+  if (s === e) return fmtDate(start);
+
+  const sp = s.split('-').map(Number);
+  const ep = e.split('-').map(Number);
+  if (sp.length === 3 && ep.length === 3 && !sp.some(Number.isNaN) && !ep.some(Number.isNaN)) {
+    const [sy, sm, sd] = sp;
+    const [ey, em, ed] = ep;
+    if (sy === ey && sm === em) {
+      const monthYear = new Date(Date.UTC(ey, em - 1, ed)).toLocaleDateString('id-ID', {
+        month: 'short',
+        year: 'numeric',
+        timeZone: 'UTC',
+      });
+      return `${sd}\u2013${ed} ${monthYear}`;
+    }
+    if (sy === ey) {
+      const startShort = new Date(Date.UTC(sy, sm - 1, sd)).toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        timeZone: 'UTC',
+      });
+      return `${startShort} \u2013 ${fmtDate(endDate)}`;
+    }
+  }
+  return `${fmtDate(start)} \u2013 ${fmtDate(endDate)}`;
 }
 
 export function fmtDateTime(iso?: string | null): string {

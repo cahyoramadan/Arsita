@@ -1,19 +1,26 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { ChevronDown, ChevronRight, Eye, EyeOff, UserCog } from 'lucide-react';
-import { AnimateIcon } from '@animate-ui/react/icons';
-import { ClipboardList } from '@/components/animate-ui/icons/clipboard-list';
-import { Clock } from '@/components/animate-ui/icons/clock';
-import { FileText } from '@/components/animate-ui/icons/file-text';
-import { House } from '@/components/animate-ui/icons/house';
-import { List } from '@/components/animate-ui/icons/list';
-import { LogOut } from '@/components/animate-ui/icons/log-out';
-import { Moon } from '@/components/animate-ui/icons/moon';
-import { Sun } from '@/components/animate-ui/icons/sun';
-import { Users } from '@/components/animate-ui/icons/users';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import {
+  CaretDown,
+  CaretRight,
+  ClipboardText,
+  ClockCounterClockwise,
+  Eye,
+  EyeSlash,
+  FileText,
+  House,
+  ListBullets,
+  MagnifyingGlass,
+  Moon,
+  SignOut,
+  Sun,
+  UserGear,
+  UsersThree,
+} from '@phosphor-icons/react';
 import { api, ApiError } from '@/lib/api';
 import { initials } from '@/lib/format';
 import { useAuth } from '@/context/AuthContext';
+import { useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -25,17 +32,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
 import {
   Sidebar,
   SidebarContent,
@@ -53,20 +51,19 @@ import {
   SidebarMenuSubButton,
   SidebarMenuSubItem,
   SidebarProvider,
-  SidebarRail,
   SidebarTrigger,
   useSidebar,
 } from '@/components/ui/sidebar';
-import { Switch } from '@/components/ui/switch';
 import { CategoryIcon, ErrorAlert } from '@/components/common/StatusUI';
 import type { User } from '@/types/arsita';
 
-function ArsitaSidebar() {
-  const { nav, isAdmin, canManage, activeCatId, activeSubId } = useAuth();
-  const { isMobile, setOpenMobile, state } = useSidebar();
+function ArsitaSidebar({ onEditProfile }: { onEditProfile: () => void }) {
+  const { user, nav, isAdmin, canManage, isPic, isOperator, activeCatId, activeSubId, logout } = useAuth();
+  const { isMobile, setOpenMobile } = useSidebar();
   const location = useLocation();
   const path = location.pathname;
   const [openGroups, setOpenGroups] = useState<Record<number, boolean>>({});
+  const canEditProfile = isPic || isOperator;
 
   useEffect(() => {
     if (activeCatId) {
@@ -79,53 +76,65 @@ function ArsitaSidebar() {
   }
 
   return (
-    <Sidebar collapsible="icon" className="border-r-0">
-      <SidebarHeader className="border-b border-sidebar-border px-3 py-3.5">
-        <div className="flex items-center gap-3 overflow-hidden">
+    <Sidebar collapsible="offcanvas">
+      <SidebarHeader className="shrink-0 border-b border-sidebar-border px-5 py-4">
+        <Link
+          to="/home"
+          onClick={closeMobile}
+          className="flex flex-col items-center justify-center gap-2 rounded-xl py-0.5 text-center"
+        >
           <img
-            src="/asset/logo-bps.png"
+            src="/asset/logo-bps.svg"
             alt="Logo BPS"
-            width={36}
-            height={36}
-            className="size-9 shrink-0 object-contain"
+            width={83}
+            height={64}
+            className="h-16 w-auto shrink-0 object-contain"
           />
-          <div className="min-w-0 group-data-[collapsible=icon]:hidden">
-            <div className="truncate text-sm font-bold tracking-wide text-white">ARSITA</div>
-            <div className="truncate text-xs text-sky-200/90">BPS Kota Bontang</div>
+          <div className="font-display text-sm font-semibold tracking-wide text-foreground">
+            Arsita
           </div>
-        </div>
+        </Link>
       </SidebarHeader>
 
-      <SidebarContent>
-        <SidebarGroup>
+      <SidebarContent className="arsita-sidebar-scroll min-h-0 flex-1 gap-0 overflow-x-hidden overflow-y-auto py-1.5">
+        <SidebarGroup className="pl-3 pr-1.5">
+          <SidebarGroupLabel className="px-3 text-[13px] font-semibold text-muted-foreground">
+            Menu Utama
+          </SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              <AnimateIcon animateOnHover asChild>
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild isActive={path === '/home'} tooltip="Home">
-                    <Link to="/home" onClick={closeMobile}>
-                      <House size={16} className="size-4" aria-hidden="true" />
-                      <span>Home</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </AnimateIcon>
-              <AnimateIcon animateOnHover asChild>
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild isActive={path === '/kegiatan'} tooltip="Seluruh Kegiatan">
-                    <Link to="/kegiatan" onClick={closeMobile}>
-                      <List size={16} className="size-4" aria-hidden="true" />
-                      <span>Seluruh Kegiatan</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </AnimateIcon>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={path === '/home'}>
+                  <Link to="/home" onClick={closeMobile}>
+                    <House
+                      className="size-[19px]"
+                      weight={path === '/home' ? 'fill' : 'duotone'}
+                      aria-hidden="true"
+                    />
+                    <span>Home</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={path === '/kegiatan'}>
+                  <Link to="/kegiatan" onClick={closeMobile}>
+                    <ListBullets
+                      className="size-[19px]"
+                      weight={path === '/kegiatan' ? 'fill' : 'duotone'}
+                      aria-hidden="true"
+                    />
+                    <span>Seluruh Kegiatan</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
 
-        <SidebarGroup>
-          <SidebarGroupLabel className="text-[11px] font-semibold tracking-wider text-sky-200/75 uppercase">
+        <div className="my-1 ml-4 mr-2.5 border-t border-sidebar-border" aria-hidden="true" />
+
+        <SidebarGroup className="pl-3 pr-1.5">
+          <SidebarGroupLabel className="px-3 text-[13px] font-semibold text-muted-foreground">
             Kategori Belanja
           </SidebarGroupLabel>
           <SidebarGroupContent>
@@ -133,18 +142,33 @@ function ArsitaSidebar() {
               {nav.map((cat) => {
                 const singleDefault =
                   cat.subcategories.length === 1 && Boolean(cat.subcategories[0].is_default);
+                const catCount = cat.subcategories.reduce((sum, s) => sum + (s.activity_count || 0), 0);
 
-                if (singleDefault || state === 'collapsed') {
-                  const target = singleDefault ? `/sub/${cat.subcategories[0].id}` : `/kategori/${cat.id}`;
-                  const active = singleDefault
-                    ? path === `/sub/${cat.subcategories[0].id}` || activeSubId === cat.subcategories[0].id
-                    : path === `/kategori/${cat.id}` || activeCatId === cat.id;
+                if (singleDefault) {
+                  const target = `/sub/${cat.subcategories[0].id}`;
+                  const active = path === target || activeSubId === cat.subcategories[0].id;
                   return (
                     <SidebarMenuItem key={cat.id}>
-                      <SidebarMenuButton asChild isActive={active} tooltip={cat.name}>
+                      <SidebarMenuButton asChild isActive={active}>
                         <Link to={target} onClick={closeMobile}>
-                          <CategoryIcon iconKey={cat.icon_key} code={cat.code} className="size-4" />
-                          <span>{cat.name}</span>
+                          <CategoryIcon
+                            iconKey={cat.icon_key}
+                            code={cat.code}
+                            className="size-[19px]"
+                            weight={active ? 'fill' : 'duotone'}
+                          />
+                          <span className="flex-1 truncate">{cat.name}</span>
+                          {catCount > 0 && (
+                            <span
+                              className={`ml-auto inline-flex min-w-6 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
+                                active
+                                  ? 'bg-primary text-primary-foreground'
+                                  : 'bg-muted text-muted-foreground'
+                              }`}
+                            >
+                              {catCount}
+                            </span>
+                          )}
                         </Link>
                       </SidebarMenuButton>
                     </SidebarMenuItem>
@@ -152,7 +176,7 @@ function ArsitaSidebar() {
                 }
 
                 const isOpen = Boolean(openGroups[cat.id]);
-                const catActive = path === `/kategori/${cat.id}` || activeCatId === cat.id;
+                const catActive = path === `/kategori/${cat.id}`;
 
                 return (
                   <Collapsible
@@ -162,32 +186,51 @@ function ArsitaSidebar() {
                     onOpenChange={(next) => setOpenGroups((prev) => ({ ...prev, [cat.id]: next }))}
                   >
                     <SidebarMenuItem>
-                      <SidebarMenuButton asChild isActive={catActive} tooltip={cat.name}>
+                      <SidebarMenuButton asChild isActive={catActive}>
                         <Link to={`/kategori/${cat.id}`} onClick={closeMobile}>
-                          <CategoryIcon iconKey={cat.icon_key} code={cat.code} className="size-4" />
-                          <span>{cat.name}</span>
+                          <CategoryIcon
+                            iconKey={cat.icon_key}
+                            code={cat.code}
+                            className="size-[19px]"
+                            weight={catActive ? 'fill' : 'duotone'}
+                          />
+                          <span className="flex-1 truncate">{cat.name}</span>
+                          {catCount > 0 && (
+                            <span
+                              className={`mr-1 inline-flex min-w-6 items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${
+                                catActive
+                                  ? 'bg-primary text-primary-foreground'
+                                  : 'bg-muted text-muted-foreground'
+                              }`}
+                            >
+                              {catCount}
+                            </span>
+                          )}
                         </Link>
                       </SidebarMenuButton>
                       <CollapsibleTrigger asChild>
-                        <SidebarMenuAction
-                          aria-label={`Tampilkan subkategori ${cat.name}`}
-                          className="text-sky-200 hover:bg-sidebar-accent hover:text-white"
-                        >
-                          <ChevronDown
-                            className={`size-4 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+                        <SidebarMenuAction aria-label={`Tampilkan subkategori ${cat.name}`}>
+                          <CaretDown
+                            className={`size-3.5 transition-transform duration-150 ${isOpen ? 'rotate-180' : ''}`}
+                            weight="bold"
                             aria-hidden="true"
                           />
                         </SidebarMenuAction>
                       </CollapsibleTrigger>
                       <CollapsibleContent>
-                        <SidebarMenuSub className="border-white/15">
+                        <SidebarMenuSub className="border-sidebar-border">
                           {cat.subcategories.map((sub) => {
                             const active = path === `/sub/${sub.id}` || activeSubId === sub.id;
                             return (
                               <SidebarMenuSubItem key={sub.id}>
                                 <SidebarMenuSubButton asChild isActive={active}>
                                   <Link to={`/sub/${sub.id}`} onClick={closeMobile}>
-                                    <span>{sub.name}</span>
+                                    <span className="flex-1 truncate">{sub.name}</span>
+                                    {sub.activity_count > 0 && (
+                                      <span className="text-xs tabular-nums text-muted-foreground">
+                                        {sub.activity_count}
+                                      </span>
+                                    )}
                                   </Link>
                                 </SidebarMenuSubButton>
                               </SidebarMenuSubItem>
@@ -204,70 +247,131 @@ function ArsitaSidebar() {
         </SidebarGroup>
 
         {canManage && (
-          <SidebarGroup>
-            <SidebarGroupLabel className="text-[11px] font-semibold tracking-wider text-sky-200/75 uppercase">
-              Pengelolaan Admin
-            </SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <AnimateIcon animateOnHover asChild>
+          <>
+            <div className="my-1 ml-4 mr-2.5 border-t border-sidebar-border" aria-hidden="true" />
+
+            <SidebarGroup className="pl-3 pr-1.5">
+              <SidebarGroupLabel className="px-3 text-[13px] font-semibold text-muted-foreground">
+                Pengelolaan Admin
+              </SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
                   <SidebarMenuItem>
-                    <SidebarMenuButton
-                      asChild
-                      isActive={path === '/admin/kategori'}
-                      tooltip="Kategori & Checklist"
-                    >
+                    <SidebarMenuButton asChild isActive={path === '/admin/kategori'}>
                       <Link to="/admin/kategori" onClick={closeMobile}>
-                        <ClipboardList size={16} className="size-4" aria-hidden="true" />
+                        <ClipboardText
+                          className="size-[19px]"
+                          weight={path === '/admin/kategori' ? 'fill' : 'duotone'}
+                          aria-hidden="true"
+                        />
                         <span>Kategori & Checklist</span>
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
-                </AnimateIcon>
-                <AnimateIcon animateOnHover asChild>
                   <SidebarMenuItem>
-                    <SidebarMenuButton asChild isActive={path === '/admin/dokumen'} tooltip="Kelola Dokumen">
+                    <SidebarMenuButton asChild isActive={path === '/admin/dokumen'}>
                       <Link to="/admin/dokumen" onClick={closeMobile}>
-                        <FileText size={16} className="size-4" aria-hidden="true" />
+                        <FileText
+                          className="size-[19px]"
+                          weight={path === '/admin/dokumen' ? 'fill' : 'duotone'}
+                          aria-hidden="true"
+                        />
                         <span>Kelola Dokumen</span>
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
-                </AnimateIcon>
-                {isAdmin && (
-                  <>
-                    <AnimateIcon animateOnHover asChild>
+                  {isAdmin && (
+                    <>
                       <SidebarMenuItem>
-                        <SidebarMenuButton asChild isActive={path === '/admin/pic'} tooltip="Manajemen Akun">
+                        <SidebarMenuButton asChild isActive={path === '/admin/pic'}>
                           <Link to="/admin/pic" onClick={closeMobile}>
-                            <Users size={16} className="size-4" aria-hidden="true" />
+                            <UsersThree
+                              className="size-[19px]"
+                              weight={path === '/admin/pic' ? 'fill' : 'duotone'}
+                              aria-hidden="true"
+                            />
                             <span>Manajemen Akun</span>
                           </Link>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
-                    </AnimateIcon>
-                    <AnimateIcon animateOnHover asChild>
                       <SidebarMenuItem>
-                        <SidebarMenuButton asChild isActive={path === '/admin/log'} tooltip="Log Aktivitas">
+                        <SidebarMenuButton asChild isActive={path === '/admin/log'}>
                           <Link to="/admin/log" onClick={closeMobile}>
-                            <Clock size={16} className="size-4" aria-hidden="true" />
+                            <ClockCounterClockwise
+                              className="size-[19px]"
+                              weight={path === '/admin/log' ? 'fill' : 'duotone'}
+                              aria-hidden="true"
+                            />
                             <span>Log Aktivitas</span>
                           </Link>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
-                    </AnimateIcon>
-                  </>
-                )}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
+                    </>
+                  )}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          </>
         )}
       </SidebarContent>
 
-      <SidebarFooter className="border-t border-sidebar-border px-4 py-3 text-[11px] leading-snug text-sky-200/80 group-data-[collapsible=icon]:hidden">
-        Arsip Sistem Informasi Terpadu dan Akuntabel
+      <SidebarFooter className="shrink-0 gap-2.5 border-t border-sidebar-border p-3">
+        {user && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-2.5 px-1">
+              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
+                {initials(user.full_name)}
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[15px] font-semibold leading-tight text-foreground">
+                  {user.full_name}
+                </div>
+                <div className="truncate text-[13px] leading-tight text-muted-foreground">
+                  {user.role_label} · @{user.username}
+                </div>
+              </div>
+            </div>
+
+            <div className={`grid gap-2 ${canEditProfile ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              {canEditProfile && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    closeMobile();
+                    onEditProfile();
+                  }}
+                  className="min-h-9 rounded-full border-border/80 bg-card text-sm font-semibold text-foreground hover:bg-muted"
+                >
+                  <UserGear className="size-4" weight="duotone" aria-hidden="true" />
+                  <span>Profil</span>
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  closeMobile();
+                  void logout();
+                }}
+                className="min-h-9 rounded-full border-border/80 bg-card text-sm font-semibold text-[var(--status-red)] hover:border-[var(--status-red-solid)]/35 hover:bg-[var(--status-red-bg)] hover:text-[var(--status-red)]"
+              >
+                <SignOut className="size-4" weight="duotone" aria-hidden="true" />
+                <span>Keluar</span>
+              </Button>
+            </div>
+          </div>
+        )}
+
+        <div className="rounded-2xl border border-border/70 bg-muted/55 px-3.5 py-2">
+          <div className="font-display text-[13px] font-bold text-foreground">ARSITA · BPS Kota Bontang</div>
+          <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
+            Arsip Sistem Informasi Terpadu dan Akuntabel
+          </p>
+        </div>
       </SidebarFooter>
-      <SidebarRail />
     </Sidebar>
   );
 }
@@ -364,7 +468,11 @@ function EditProfileDialog({ open, onOpenChange }: { open: boolean; onOpenChange
                 aria-pressed={showCurrent}
                 className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
               >
-                {showCurrent ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                {showCurrent ? (
+                  <EyeSlash className="size-4" weight="duotone" aria-hidden="true" />
+                ) : (
+                  <Eye className="size-4" weight="duotone" aria-hidden="true" />
+                )}
               </button>
             </div>
           </div>
@@ -386,7 +494,11 @@ function EditProfileDialog({ open, onOpenChange }: { open: boolean; onOpenChange
                 aria-pressed={showNew}
                 className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
               >
-                {showNew ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                {showNew ? (
+                  <EyeSlash className="size-4" weight="duotone" aria-hidden="true" />
+                ) : (
+                  <Eye className="size-4" weight="duotone" aria-hidden="true" />
+                )}
               </button>
             </div>
             <p className="text-xs text-muted-foreground">Minimal 8 karakter.</p>
@@ -409,7 +521,11 @@ function EditProfileDialog({ open, onOpenChange }: { open: boolean; onOpenChange
                 aria-pressed={showConfirm}
                 className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
               >
-                {showConfirm ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                {showConfirm ? (
+                  <EyeSlash className="size-4" weight="duotone" aria-hidden="true" />
+                ) : (
+                  <Eye className="size-4" weight="duotone" aria-hidden="true" />
+                )}
               </button>
             </div>
           </div>
@@ -427,110 +543,146 @@ function EditProfileDialog({ open, onOpenChange }: { open: boolean; onOpenChange
   );
 }
 
+function HeaderThemeToggle() {
+  const { theme, toggleTheme } = useTheme();
+  const isDark = theme === 'dark';
+
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      onClick={toggleTheme}
+      aria-label={isDark ? 'Ganti ke mode terang' : 'Ganti ke mode gelap'}
+      aria-pressed={isDark}
+      className="min-h-10 gap-2 rounded-full border-border/80 bg-card px-3.5 text-sm font-medium text-foreground shadow-xs hover:bg-muted"
+    >
+      {isDark ? (
+        <Sun className="size-[18px] text-[var(--status-orange)]" weight="duotone" aria-hidden="true" />
+      ) : (
+        <Moon className="size-[18px] text-primary" weight="duotone" aria-hidden="true" />
+      )}
+      <span className="hidden sm:inline">{isDark ? 'Mode Terang' : 'Mode Gelap'}</span>
+    </Button>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user, crumbs, theme, toggleTheme, isPic, isOperator, logout } = useAuth();
+  const { user, crumbs, isPic, isOperator } = useAuth();
   const canEditProfile = isPic || isOperator;
   const [profileOpen, setProfileOpen] = useState(false);
+  const [headerQuery, setHeaderQuery] = useState('');
+  const location = useLocation();
+  const navigate = useNavigate();
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    scrollAreaRef.current?.scrollTo({ top: 0 });
+  }, [location.pathname]);
+
+  function handleHeaderSearch(e: FormEvent) {
+    e.preventDefault();
+    const trimmed = headerQuery.trim();
+    navigate(trimmed ? `/kegiatan?q=${encodeURIComponent(trimmed)}` : '/kegiatan');
+  }
 
   if (!user) return null;
 
+  const currentPageTitle = crumbs[crumbs.length - 1]?.text || 'ARSITA';
+  const isHomeHeader = location.pathname === '/home' || crumbs.length <= 1;
+
   return (
-    <SidebarProvider>
-      <ArsitaSidebar />
+    <SidebarProvider open={true} animateOnHover={false} className="h-dvh min-h-0 overflow-hidden">
+      <ArsitaSidebar onEditProfile={() => setProfileOpen(true)} />
 
-      <SidebarInset className="min-h-dvh min-w-0">
-        <header className="sticky top-0 z-20 flex h-14 w-full items-center justify-between gap-3 border-b bg-card px-4 sm:px-6 lg:px-7">
-          <div className="flex min-w-0 items-center gap-2">
-            <SidebarTrigger className="shrink-0" />
-            <Separator orientation="vertical" className="mr-1 h-4" />
+      <SidebarInset className="h-dvh min-h-0 min-w-0 overflow-hidden">
+        <header className="z-20 flex min-h-16 w-full shrink-0 items-center justify-between gap-3 border-b border-border/70 bg-background px-4 py-2.5 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <SidebarTrigger className="size-10 shrink-0 rounded-full text-foreground hover:bg-muted md:hidden" />
 
-            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm">
-              {crumbs.map((item, index) => {
-                const isLast = index === crumbs.length - 1;
-                return (
-                  <span key={`${item.text}-${index}`} className="flex min-w-0 items-center gap-1.5">
-                    {index > 0 && (
-                      <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    )}
-                    {item.href && !isLast ? (
-                      <Link
-                        to={item.href.replace(/^#/, '')}
-                        className="truncate text-muted-foreground hover:text-primary"
+            {isHomeHeader ? (
+              <div className="min-w-0 truncate font-display text-xl font-bold leading-tight text-foreground sm:text-2xl">
+                {currentPageTitle}
+              </div>
+            ) : (
+              <nav aria-label="Breadcrumb" className="min-w-0">
+                <ol className="flex min-w-0 items-center gap-1.5 text-sm sm:text-[15px]">
+                  {crumbs.map((item, index) => {
+                    const isLast = index === crumbs.length - 1;
+                    const hideOnSmallPhone = crumbs.length >= 4 && index > 0 && index < crumbs.length - 2;
+                    return (
+                      <li
+                        key={`${item.text}-${index}`}
+                        className={`${hideOnSmallPhone ? 'hidden sm:flex' : 'flex'} min-w-0 items-center gap-1.5 ${
+                          index === 0 ? 'shrink-0' : ''
+                        }`}
                       >
-                        {item.text}
-                      </Link>
-                    ) : (
-                      <span className="truncate font-semibold text-foreground">{item.text}</span>
-                    )}
-                  </span>
-                );
-              })}
-            </nav>
+                        {index > 0 && (
+                          <CaretRight
+                            className="size-3.5 shrink-0 text-muted-foreground/75"
+                            weight="bold"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {!isLast && item.href ? (
+                          <Link
+                            to={item.href.replace(/^#/, '')}
+                            className="truncate font-medium text-muted-foreground transition-colors hover:text-primary hover:underline"
+                          >
+                            {item.text}
+                          </Link>
+                        ) : (
+                          <span
+                            aria-current={isLast ? 'page' : undefined}
+                            className={
+                              isLast
+                                ? 'truncate font-semibold text-foreground'
+                                : 'truncate font-medium text-muted-foreground'
+                            }
+                          >
+                            {item.text}
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </nav>
+            )}
           </div>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" className="h-10 gap-2.5 px-2">
-                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                  {initials(user.full_name)}
-                </span>
-                <span className="hidden max-w-44 truncate text-sm font-semibold sm:inline">
-                  {user.full_name}
-                </span>
-                <ChevronDown className="size-4 text-muted-foreground" aria-hidden="true" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-60">
-              <DropdownMenuLabel className="font-normal">
-                <div className="flex flex-col space-y-0.5">
-                  <p className="text-sm font-semibold text-foreground">{user.full_name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    @{user.username} · {user.role_label}
-                  </p>
-                </div>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <AnimateIcon animateOnHover asChild>
-                <div
-                  className="flex items-center justify-between gap-2 rounded-sm px-2 py-2 text-sm"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <span className="flex items-center gap-2">
-                    {theme === 'dark' ? (
-                      <Sun size={16} className="size-4 text-muted-foreground" aria-hidden="true" />
-                    ) : (
-                      <Moon size={16} className="size-4 text-muted-foreground" aria-hidden="true" />
-                    )}
-                    <span>Mode Gelap</span>
-                  </span>
-                  <Switch
-                    checked={theme === 'dark'}
-                    onCheckedChange={toggleTheme}
-                    aria-label="Aktifkan mode gelap"
-                  />
-                </div>
-              </AnimateIcon>
-              {canEditProfile && (
-                <DropdownMenuItem onSelect={() => setProfileOpen(true)}>
-                  <UserCog className="size-4" aria-hidden="true" />
-                  <span>Edit Profil</span>
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuSeparator />
-              <AnimateIcon animateOnHover asChild>
-                <DropdownMenuItem
-                  onSelect={() => void logout()}
-                  className="text-[var(--status-red)] focus:text-[var(--status-red)]"
-                >
-                  <LogOut size={16} className="size-4" aria-hidden="true" />
-                  <span>Keluar</span>
-                </DropdownMenuItem>
-              </AnimateIcon>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <form
+            onSubmit={handleHeaderSearch}
+            role="search"
+            className="hidden max-w-md flex-1 items-center rounded-full border border-transparent bg-muted/90 pr-1.5 pl-4 transition-colors focus-within:border-ring/50 focus-within:bg-card md:flex"
+          >
+            <input
+              type="search"
+              value={headerQuery}
+              onChange={(e) => setHeaderQuery(e.target.value)}
+              placeholder="Cari kegiatan, kode, atau PIC..."
+              aria-label="Cari kegiatan, kode, atau PIC"
+              className="h-11 w-full bg-transparent text-[15px] text-foreground outline-none placeholder:text-muted-foreground"
+            />
+            <Button
+              type="submit"
+              size="icon"
+              variant="ghost"
+              aria-label="Jalankan pencarian"
+              className="size-8 shrink-0 rounded-full text-muted-foreground hover:bg-background hover:text-foreground"
+            >
+              <MagnifyingGlass className="size-4" weight="bold" aria-hidden="true" />
+            </Button>
+          </form>
+
+          <div className="flex shrink-0 items-center">
+            <HeaderThemeToggle />
+          </div>
         </header>
 
-        <div className="flex w-full flex-1 flex-col px-4 py-5 sm:px-6 lg:px-7">
+        <div
+          ref={scrollAreaRef}
+          className="arsita-scroll flex min-h-0 w-full flex-1 flex-col overflow-y-auto px-4 py-5 sm:px-6 lg:px-8 lg:py-6"
+        >
           {children}
         </div>
       </SidebarInset>

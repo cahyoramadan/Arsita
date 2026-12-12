@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Eye, EyeOff, Pencil, Users } from 'lucide-react';
-import { AnimateIcon } from '@animate-ui/react/icons';
-import { Plus } from '@/components/animate-ui/icons/plus';
-import { Trash2 } from '@/components/animate-ui/icons/trash-2';
+import {
+  Eye,
+  EyeSlash,
+  PencilSimple,
+  Plus,
+  Trash,
+  UsersThree,
+} from '@phosphor-icons/react';
 import { api, ApiError } from '@/lib/api';
+import { initials } from '@/lib/format';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { Badge } from '@/components/ui/badge';
@@ -41,12 +46,12 @@ const ROLE_OPTIONS: { value: UserRole; label: string; hint: string }[] = [
 
 function roleBadgeClass(role: UserRole): string {
   if (role === 'admin') {
-    return 'bg-accent text-accent-foreground hover:bg-accent';
+    return 'rounded-md bg-accent px-2.5 py-0.5 text-xs font-semibold text-accent-foreground hover:bg-accent';
   }
   if (role === 'pic') {
-    return 'bg-sky-100 text-sky-800 hover:bg-sky-100 dark:bg-sky-950/60 dark:text-sky-300';
+    return 'rounded-md bg-sky-100 px-2.5 py-0.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 dark:bg-sky-950/75 dark:text-sky-200';
   }
-  return 'bg-[var(--status-orange-bg)] text-[var(--status-orange)] hover:bg-[var(--status-orange-bg)]';
+  return 'rounded-md bg-[var(--status-orange-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-orange)] hover:bg-[var(--status-orange-bg)]';
 }
 
 export function AdminUsersPage() {
@@ -171,31 +176,41 @@ export function AdminUsersPage() {
   const selectedRoleInfo = ROLE_OPTIONS.find((opt) => opt.value === role);
 
   return (
-    <div className="page-enter w-full space-y-6">
+    <div className="page-enter w-full space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Manajemen Akun</h1>
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Manajemen Akun</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Kelola akun dengan peran Admin, PIC, dan Operator. Akun aktif berstatus Admin dan PIC otomatis muncul sebagai pilihan PIC kegiatan.
+            Kelola akun peran Admin, PIC, dan Operator. Akun aktif berstatus Admin dan PIC otomatis muncul sebagai pilihan PIC kegiatan.
           </p>
         </div>
-        <AnimateIcon animateOnHover asChild>
-          <Button onClick={() => openForm()}>
-            <Plus size={16} className="size-4" aria-hidden="true" />
-            <span>Tambah Akun</span>
-          </Button>
-        </AnimateIcon>
+        <Button
+          type="button"
+          className="min-h-11 rounded-full px-5 text-sm font-semibold"
+          onClick={() => openForm()}
+        >
+          <Plus className="size-4" weight="bold" aria-hidden="true" />
+          <span>Tambah Akun</span>
+        </Button>
       </div>
 
-      <Card className="overflow-hidden gap-0 py-0">
-        <CardHeader className="flex flex-col gap-3 border-b px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle className="text-base">Daftar Akun Pengguna</CardTitle>
+      <Card className="gap-0 overflow-hidden py-0">
+        <CardHeader className="flex flex-col gap-3 border-b border-border/75 px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
+          <CardTitle className="font-display text-lg font-bold text-foreground">Daftar Akun Pengguna</CardTitle>
           <Tabs value={roleFilter} onValueChange={(v) => setRoleFilter(v as 'all' | UserRole)}>
-            <TabsList>
-              <TabsTrigger value="all">Semua ({counts.all})</TabsTrigger>
-              <TabsTrigger value="admin">Admin ({counts.admin})</TabsTrigger>
-              <TabsTrigger value="pic">PIC ({counts.pic})</TabsTrigger>
-              <TabsTrigger value="operator">Operator ({counts.operator})</TabsTrigger>
+            <TabsList className="h-auto flex-wrap rounded-2xl p-1">
+              <TabsTrigger value="all" className="min-h-9 rounded-xl px-3.5 text-[13px] font-semibold tabular-nums">
+                Semua ({counts.all})
+              </TabsTrigger>
+              <TabsTrigger value="admin" className="min-h-9 rounded-xl px-3.5 text-[13px] font-semibold tabular-nums">
+                Admin ({counts.admin})
+              </TabsTrigger>
+              <TabsTrigger value="pic" className="min-h-9 rounded-xl px-3.5 text-[13px] font-semibold tabular-nums">
+                PIC ({counts.pic})
+              </TabsTrigger>
+              <TabsTrigger value="operator" className="min-h-9 rounded-xl px-3.5 text-[13px] font-semibold tabular-nums">
+                Operator ({counts.operator})
+              </TabsTrigger>
             </TabsList>
           </Tabs>
         </CardHeader>
@@ -203,92 +218,181 @@ export function AdminUsersPage() {
         {filteredUsers.length === 0 ? (
           <EmptyState
             title="Belum ada akun pada peran ini"
-            hint='Klik "Tambah Akun" untuk membuat akun baru.'
-            icon={<Users className="size-5" />}
+            hint="Tambahkan akun baru atau pilih filter peran lain untuk melihat daftar pengguna."
+            icon={<UsersThree className="size-6" weight="duotone" aria-hidden="true" />}
+            action={
+              <Button type="button" className="min-h-10 rounded-full px-5" onClick={() => openForm()}>
+                <Plus className="size-4" weight="bold" aria-hidden="true" />
+                <span>Tambah Akun</span>
+              </Button>
+            }
           />
         ) : (
-          <div className="overflow-x-auto">
-            <Table className="min-w-[680px]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="min-w-[200px]">Nama</TableHead>
-                  <TableHead className="w-[18%] min-w-[130px]">Username</TableHead>
-                  <TableHead className="w-[13%] min-w-[110px]">Peran</TableHead>
-                  <TableHead className="w-[15%] min-w-[130px] text-center">Kegiatan Dibuat</TableHead>
-                  <TableHead className="w-[13%] min-w-[110px] text-center">Status</TableHead>
-                  <TableHead className="w-[120px] text-center">Aksi</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredUsers.map((u) => {
-                  const isSelf = u.id === currentUser?.id;
-                  return (
-                    <TableRow key={u.id}>
-                      <TableCell className="font-semibold">
-                        <span>{u.full_name}</span>
-                        {isSelf && (
-                          <span className="ml-2 text-xs font-normal text-muted-foreground">(Anda)</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">{u.username}</TableCell>
-                      <TableCell>
-                        <Badge className={roleBadgeClass(u.role)}>{u.role_label}</Badge>
-                      </TableCell>
-                      <TableCell className="text-center tabular-nums">{u.activity_count ?? 0}</TableCell>
-                      <TableCell className="text-center">
-                        <Badge
-                          className={
-                            u.is_active
-                              ? 'bg-[var(--status-green-bg)] text-[var(--status-green)] hover:bg-[var(--status-green-bg)]'
-                              : 'bg-[var(--status-red-bg)] text-[var(--status-red)] hover:bg-[var(--status-red-bg)]'
-                          }
+          <>
+            {/* Mobile stacked user cards */}
+            <div className="divide-y divide-border/75 md:hidden">
+              {filteredUsers.map((u) => {
+                const isSelf = u.id === currentUser?.id;
+                return (
+                  <article key={u.id} className="space-y-3 p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/12 text-sm font-bold text-primary">
+                          {initials(u.full_name)}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="truncate text-[15px] font-semibold text-foreground">{u.full_name}</span>
+                            {isSelf && (
+                              <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
+                                Anda
+                              </span>
+                            )}
+                          </div>
+                          <p className="truncate font-mono text-xs text-muted-foreground">@{u.username}</p>
+                        </div>
+                      </div>
+                      <Badge
+                        className={
+                          u.is_active
+                            ? 'rounded-md bg-[var(--status-green-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-green)] hover:bg-[var(--status-green-bg)]'
+                            : 'rounded-md bg-[var(--status-red-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-red)] hover:bg-[var(--status-red-bg)]'
+                        }
+                      >
+                        {u.is_active ? 'Aktif' : 'Nonaktif'}
+                      </Badge>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+                      <Badge className={roleBadgeClass(u.role)}>{u.role_label}</Badge>
+                      <span className="font-medium tabular-nums text-muted-foreground">
+                        {u.activity_count ?? 0} kegiatan dibuat
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-10 flex-1 rounded-full text-sm font-semibold"
+                        onClick={() => openForm(u)}
+                      >
+                        <PencilSimple className="size-4" weight="duotone" aria-hidden="true" />
+                        <span>Edit Akun</span>
+                      </Button>
+                      {!isSelf && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="min-h-10 rounded-full border-[var(--status-red-solid)]/35 px-4 text-sm font-semibold text-[var(--status-red)] hover:bg-[var(--status-red-bg)] hover:text-[var(--status-red)]"
+                          onClick={() => setDeleteTarget(u)}
                         >
-                          {u.is_active ? 'Aktif' : 'Nonaktif'}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-center">
-                        <div className="inline-flex items-center gap-1">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            title="Edit akun"
-                            aria-label={`Edit ${u.full_name}`}
-                            onClick={() => openForm(u)}
+                          <Trash className="size-4" weight="duotone" aria-hidden="true" />
+                          <span>Hapus</span>
+                        </Button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Desktop & tablet semantic table */}
+            <div className="hidden overflow-x-auto md:block">
+              <Table className="min-w-[700px]">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="min-w-[220px]">Nama</TableHead>
+                    <TableHead className="min-w-[140px]">Username</TableHead>
+                    <TableHead className="w-[120px]">Peran</TableHead>
+                    <TableHead className="w-[145px] text-center">Kegiatan Dibuat</TableHead>
+                    <TableHead className="w-[120px] text-center">Status</TableHead>
+                    <TableHead className="w-[112px] text-center">Aksi</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredUsers.map((u) => {
+                    const isSelf = u.id === currentUser?.id;
+                    return (
+                      <TableRow key={u.id} className="cv-row">
+                        <TableCell>
+                          <div className="flex items-center gap-3">
+                            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/12 text-xs font-bold text-primary">
+                              {initials(u.full_name)}
+                            </span>
+                            <div className="min-w-0">
+                              <span className="font-semibold text-foreground">{u.full_name}</span>
+                              {isSelf && (
+                                <span className="ml-2 rounded-md bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
+                                  Anda
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="font-mono text-[13px] text-muted-foreground">@{u.username}</TableCell>
+                        <TableCell>
+                          <Badge className={roleBadgeClass(u.role)}>{u.role_label}</Badge>
+                        </TableCell>
+                        <TableCell className="text-center font-semibold tabular-nums">
+                          {u.activity_count ?? 0}
+                        </TableCell>
+                        <TableCell className="text-center">
+                          <Badge
+                            className={
+                              u.is_active
+                                ? 'rounded-md bg-[var(--status-green-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-green)] hover:bg-[var(--status-green-bg)]'
+                                : 'rounded-md bg-[var(--status-red-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-red)] hover:bg-[var(--status-red-bg)]'
+                            }
                           >
-                            <Pencil className="size-4" aria-hidden="true" />
-                          </Button>
-                          {!isSelf && (
-                            <AnimateIcon animateOnHover asChild>
+                            {u.is_active ? 'Aktif' : 'Nonaktif'}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-center">
+                          <div className="inline-flex items-center gap-1">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="size-9 rounded-full"
+                              title="Edit akun"
+                              aria-label={`Edit ${u.full_name}`}
+                              onClick={() => openForm(u)}
+                            >
+                              <PencilSimple className="size-4" weight="duotone" aria-hidden="true" />
+                            </Button>
+                            {!isSelf && (
                               <Button
                                 type="button"
                                 variant="ghost"
                                 size="icon"
                                 title="Hapus akun"
                                 aria-label={`Hapus ${u.full_name}`}
-                                className="text-[var(--status-red)] hover:text-[var(--status-red)]"
+                                className="size-9 rounded-full text-[var(--status-red)] hover:bg-[var(--status-red-bg)] hover:text-[var(--status-red)]"
                                 onClick={() => setDeleteTarget(u)}
                               >
-                                <Trash2 size={16} className="size-4" aria-hidden="true" />
+                                <Trash className="size-4" weight="duotone" aria-hidden="true" />
                               </Button>
-                            </AnimateIcon>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </div>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          </>
         )}
       </Card>
 
       <Dialog open={formOpen} onOpenChange={setFormOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="rounded-2xl sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{editingUser ? 'Edit Akun' : 'Tambah Akun'}</DialogTitle>
-            <DialogDescription>
+            <DialogTitle className="font-display text-xl font-bold">
+              {editingUser ? 'Edit Akun' : 'Tambah Akun'}
+            </DialogTitle>
+            <DialogDescription className="text-sm">
               {editingUser
                 ? `Perbarui data akun @${editingUser.username}.`
                 : 'Buat akun baru dan tentukan perannya di ARSITA.'}
@@ -298,35 +402,44 @@ export function AdminUsersPage() {
             {formError && <ErrorAlert message={formError} />}
             {!editingUser && (
               <div className="space-y-1.5">
-                <Label htmlFor="user-username">Username</Label>
+                <Label htmlFor="user-username" className="text-sm font-semibold">
+                  Username
+                </Label>
                 <Input
                   id="user-username"
                   maxLength={40}
                   required
-                  placeholder="mis. budi.santoso"
+                  placeholder="Contoh: nama.pengguna"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
+                  className="h-10 rounded-xl font-mono text-sm"
                 />
               </div>
             )}
             <div className="space-y-1.5">
-              <Label htmlFor="user-name">Nama lengkap</Label>
+              <Label htmlFor="user-name" className="text-sm font-semibold">
+                Nama lengkap
+              </Label>
               <Input
                 id="user-name"
+                placeholder="Nama lengkap pegawai"
                 maxLength={100}
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
+                className="h-10 rounded-xl text-[15px]"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="user-role">Peran akun</Label>
+              <Label htmlFor="user-role" className="text-sm font-semibold">
+                Peran akun
+              </Label>
               <Select
                 value={role}
                 onValueChange={(v) => setRole(v as UserRole)}
                 disabled={isEditingSelf}
               >
-                <SelectTrigger id="user-role" className="w-full">
+                <SelectTrigger id="user-role" className="h-10 w-full rounded-xl text-sm">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -338,11 +451,11 @@ export function AdminUsersPage() {
                 </SelectContent>
               </Select>
               {selectedRoleInfo && (
-                <p className="text-xs text-muted-foreground">{selectedRoleInfo.hint}</p>
+                <p className="text-[13px] text-muted-foreground">{selectedRoleInfo.hint}</p>
               )}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="user-password">
+              <Label htmlFor="user-password" className="text-sm font-semibold">
                 {editingUser ? 'Password baru (kosongkan jika tidak diubah)' : 'Password'}
               </Label>
               <div className="relative">
@@ -354,25 +467,25 @@ export function AdminUsersPage() {
                   placeholder="Minimal 8 karakter"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="pr-10"
+                  className="h-10 rounded-xl pr-11 text-[15px]"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
                   aria-pressed={showPassword}
-                  className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                  className="absolute top-1/2 right-1.5 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground"
                 >
                   {showPassword ? (
-                    <EyeOff className="size-4" aria-hidden="true" />
+                    <EyeSlash className="size-4" weight="duotone" aria-hidden="true" />
                   ) : (
-                    <Eye className="size-4" aria-hidden="true" />
+                    <Eye className="size-4" weight="duotone" aria-hidden="true" />
                   )}
                 </button>
               </div>
             </div>
             {editingUser && !isEditingSelf && (
-              <label className="flex items-center gap-2.5 text-sm">
+              <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium">
                 <Checkbox
                   checked={userActive}
                   onCheckedChange={(checked) => setUserActive(checked === true)}
@@ -380,11 +493,16 @@ export function AdminUsersPage() {
                 <span>Akun aktif</span>
               </label>
             )}
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>
+            <DialogFooter className="gap-2 pt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setFormOpen(false)}
+                className="min-h-10 rounded-full px-5"
+              >
                 Batal
               </Button>
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" disabled={saving} className="min-h-10 rounded-full px-6 font-semibold">
                 {saving ? 'Menyimpan...' : 'Simpan'}
               </Button>
             </DialogFooter>

@@ -3,7 +3,7 @@
 import * as React from "react"
 import { cn } from "cn"
 import { CheckIcon } from "lucide-react"
-import { Checkbox as CheckboxPrimitive } from "@animate-ui/react/primitives/radix-ui"
+import { Checkbox as CheckboxPrimitive } from "radix-ui"
 
 function Checkbox({
   className,
@@ -22,7 +22,7 @@ function Checkbox({
         data-slot="checkbox-indicator"
         className="grid place-content-center text-current transition-none"
       >
-        <CheckIcon className="size-3.5" />
+        <CheckIcon className="size-3.5" aria-hidden="true" />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   )

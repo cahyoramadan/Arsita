@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle,
-  AlignCenter,
-  AlignLeft,
-  AlignRight,
-  Bold,
-  ImagePlus,
-  Italic,
-  List,
-  ListOrdered,
-  Redo2,
-  Table2,
-  Underline,
-  Undo2,
-} from 'lucide-react';
+  ArrowClockwise,
+  ArrowCounterClockwise,
+  Image as ImageIcon,
+  ListBullets,
+  ListNumbers,
+  Table as TableIcon,
+  TextAlignCenter,
+  TextAlignLeft,
+  TextAlignRight,
+  TextB,
+  TextItalic,
+  TextUnderline,
+  Warning,
+} from '@phosphor-icons/react';
 import { api, ApiError } from '@/lib/api';
 import { useToast } from '@/context/ToastContext';
 import { Button } from '@/components/ui/button';
@@ -293,17 +293,17 @@ export function TextEditorDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
-      <DialogContent className="flex h-[92dvh] max-w-[96vw] flex-col gap-3 p-4 sm:max-w-5xl sm:p-5">
+      <DialogContent className="flex h-[92dvh] max-w-[96vw] flex-col gap-3 rounded-2xl p-4 sm:max-w-5xl sm:p-5">
         <DialogHeader className="shrink-0">
-          <DialogTitle>Editor Teks · {item.name}</DialogTitle>
-          <DialogDescription>
+          <DialogTitle className="font-display text-xl font-bold">Editor Teks · {item.name}</DialogTitle>
+          <DialogDescription className="text-sm">
             Gambar PNG/JPEG maks. 25 MB, tabel maks. 20 baris x 10 kolom. Hasil editor otomatis dikonversi menjadi PDF.
           </DialogDescription>
         </DialogHeader>
 
         {replacesPdf && item.document && (
-          <div className="flex shrink-0 items-start gap-2.5 rounded-lg border border-[var(--status-orange-solid)]/30 bg-[var(--status-orange-bg)] px-3.5 py-2 text-xs text-[var(--status-orange)]">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <div className="flex shrink-0 items-start gap-2.5 rounded-xl border border-[var(--status-orange-solid)]/30 bg-[var(--status-orange-bg)] px-3.5 py-2.5 text-[13px] text-[var(--status-orange)]">
+            <Warning className="mt-0.5 size-4 shrink-0" weight="fill" aria-hidden="true" />
             <span>
               Dokumen saat ini berupa file PDF unggahan ({item.document.file_name}). Menyimpan dari Teks Editor akan menggantikan file PDF tersebut.
             </span>
@@ -341,7 +341,7 @@ export function TextEditorDialog({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => execCmd('bold')}
                 >
-                  <Bold className="size-4" aria-hidden="true" />
+                  <TextB className="size-4" weight="bold" aria-hidden="true" />
                 </Button>
                 <Button
                   type="button"
@@ -353,7 +353,7 @@ export function TextEditorDialog({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => execCmd('italic')}
                 >
-                  <Italic className="size-4" aria-hidden="true" />
+                  <TextItalic className="size-4" weight="bold" aria-hidden="true" />
                 </Button>
                 <Button
                   type="button"
@@ -365,7 +365,7 @@ export function TextEditorDialog({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => execCmd('underline')}
                 >
-                  <Underline className="size-4" aria-hidden="true" />
+                  <TextUnderline className="size-4" weight="bold" aria-hidden="true" />
                 </Button>
               </div>
 
@@ -403,7 +403,7 @@ export function TextEditorDialog({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => execCmd('insertUnorderedList')}
                 >
-                  <List className="size-4" aria-hidden="true" />
+                  <ListBullets className="size-4" weight="bold" aria-hidden="true" />
                 </Button>
                 <Button
                   type="button"
@@ -415,7 +415,7 @@ export function TextEditorDialog({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => execCmd('insertOrderedList')}
                 >
-                  <ListOrdered className="size-4" aria-hidden="true" />
+                  <ListNumbers className="size-4" weight="bold" aria-hidden="true" />
                 </Button>
                 <Button
                   type="button"
@@ -427,7 +427,7 @@ export function TextEditorDialog({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => execCmd('justifyLeft')}
                 >
-                  <AlignLeft className="size-4" aria-hidden="true" />
+                  <TextAlignLeft className="size-4" weight="bold" aria-hidden="true" />
                 </Button>
                 <Button
                   type="button"
@@ -439,7 +439,7 @@ export function TextEditorDialog({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => execCmd('justifyCenter')}
                 >
-                  <AlignCenter className="size-4" aria-hidden="true" />
+                  <TextAlignCenter className="size-4" weight="bold" aria-hidden="true" />
                 </Button>
                 <Button
                   type="button"
@@ -451,7 +451,7 @@ export function TextEditorDialog({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => execCmd('justifyRight')}
                 >
-                  <AlignRight className="size-4" aria-hidden="true" />
+                  <TextAlignRight className="size-4" weight="bold" aria-hidden="true" />
                 </Button>
               </div>
 
@@ -477,7 +477,7 @@ export function TextEditorDialog({
                 }}
                 onClick={() => imageInputRef.current?.click()}
               >
-                <ImagePlus className="size-3.5" aria-hidden="true" />
+                <ImageIcon className="size-4" weight="duotone" aria-hidden="true" />
                 <span>{uploadingImage ? 'Mengunggah...' : 'Gambar'}</span>
               </Button>
 
@@ -490,7 +490,7 @@ export function TextEditorDialog({
                     className="h-8 gap-1.5 text-xs"
                     onMouseDown={captureSelection}
                   >
-                    <Table2 className="size-3.5" aria-hidden="true" />
+                    <TableIcon className="size-4" weight="duotone" aria-hidden="true" />
                     <span>Tabel</span>
                   </Button>
                 </PopoverTrigger>
@@ -540,7 +540,7 @@ export function TextEditorDialog({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => execCmd('undo')}
                 >
-                  <Undo2 className="size-4" aria-hidden="true" />
+                  <ArrowCounterClockwise className="size-4" weight="bold" aria-hidden="true" />
                 </Button>
                 <Button
                   type="button"
@@ -552,7 +552,7 @@ export function TextEditorDialog({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => execCmd('redo')}
                 >
-                  <Redo2 className="size-4" aria-hidden="true" />
+                  <ArrowClockwise className="size-4" weight="bold" aria-hidden="true" />
                 </Button>
               </div>
             </div>
@@ -670,11 +670,22 @@ export function TextEditorDialog({
           </>
         )}
 
-        <DialogFooter className="shrink-0">
-          <Button type="button" variant="outline" disabled={saving} onClick={() => onOpenChange(false)}>
+        <DialogFooter className="shrink-0 gap-2 pt-1">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={saving}
+            onClick={() => onOpenChange(false)}
+            className="min-h-10 rounded-full px-5"
+          >
             Batal
           </Button>
-          <Button type="button" disabled={loading || saving} onClick={() => void handleSave()}>
+          <Button
+            type="button"
+            disabled={loading || saving}
+            onClick={() => void handleSave()}
+            className="min-h-10 rounded-full px-6 font-semibold"
+          >
             {saving ? 'Menyimpan...' : 'Simpan Dokumen'}
           </Button>
         </DialogFooter>

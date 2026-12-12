@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, ChevronDown, FileText, Info, ListChecks, Search } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  CaretDown,
+  FileText,
+  FolderOpen,
+  Info,
+  ListChecks,
+  MagnifyingGlass,
+} from '@phosphor-icons/react';
 import { api } from '@/lib/api';
 import { DOCUMENT_FORMAT_LABEL, DOCUMENT_KIND_LABEL } from '@/lib/format';
 import { useAuth } from '@/context/AuthContext';
@@ -126,45 +135,58 @@ export function AdminChecklistPage() {
   return (
     <div className="page-enter w-full space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground">Checklist: {sub.name}</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {sub.category_name}
-            {sub.category_code ? ` (${sub.category_code})` : ''}. Urutan di bawah adalah urutan dokumen pada PDF gabungan.
-          </p>
+        <div className="min-w-0">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">Checklist: {sub.name}</h1>
+          <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            <span>{sub.category_name}</span>
+            {sub.category_code && (
+              <span className="rounded-md bg-muted px-2 py-0.5 font-mono text-[13px] font-medium text-foreground">
+                {sub.category_code}
+              </span>
+            )}
+            <span aria-hidden="true">·</span>
+            <span>Urutan di bawah menentukan urutan halaman pada PDF gabungan.</span>
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button asChild variant="outline">
-            <Link to={`/sub/${sid}`}>Lihat kegiatan</Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="outline" className="min-h-10 rounded-full px-4 text-sm font-semibold">
+            <Link to={`/sub/${sid}`}>
+              <FolderOpen className="size-4" weight="duotone" aria-hidden="true" />
+              <span>Lihat kegiatan</span>
+            </Link>
           </Button>
-          <Button asChild variant="secondary">
+          <Button asChild variant="secondary" className="min-h-10 rounded-full px-4 text-sm font-semibold">
             <Link to="/admin/dokumen">
-              <FileText className="size-4" aria-hidden="true" />
+              <FileText className="size-4" weight="duotone" aria-hidden="true" />
               <span>Kelola Dokumen</span>
             </Link>
           </Button>
         </div>
       </div>
 
-      <div className="flex items-start gap-2.5 rounded-lg border border-primary/25 bg-accent/60 px-4 py-3 text-xs text-accent-foreground">
-        <Info className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <div className="flex items-start gap-2.5 rounded-2xl border border-primary/20 bg-accent/65 px-4 py-3 text-[13px] text-accent-foreground">
+        <Info className="mt-0.5 size-4 shrink-0" weight="duotone" aria-hidden="true" />
         <span>
           Dokumen dipilih dari katalog Kelola Dokumen. Perubahan definisi berlaku pada semua subkategori yang menggunakannya.
         </span>
       </div>
 
-      <Card className="p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <Card className="p-5">
+        <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-sm font-semibold text-foreground">Pilih Dokumen dari Kelola Dokumen</p>
-            <p className="text-xs text-muted-foreground">
-              Centang dokumen untuk memasukkannya ke checklist. Dokumen dengan unggahan tidak dapat dilepas.
+            <p className="font-display text-base font-bold text-foreground">Pilih Dokumen dari Katalog</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              Centang dokumen untuk memasukkannya ke checklist. Dokumen yang sudah memiliki unggahan tidak dapat dilepas.
             </p>
           </div>
 
           <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
             <PopoverTrigger asChild>
-              <Button type="button" variant="outline" className="w-full justify-between sm:w-72">
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 w-full justify-between rounded-xl px-4 text-sm font-semibold sm:w-80"
+              >
                 <span className="truncate">
                   {documents.length === 0
                     ? 'Belum ada dokumen terdaftar'
@@ -172,14 +194,15 @@ export function AdminChecklistPage() {
                       ? `Pilih Dokumen (${selectedCount} dipilih)`
                       : 'Pilih Dokumen dari Katalog'}
                 </span>
-                <ChevronDown className="size-4 shrink-0 opacity-70" aria-hidden="true" />
+                <CaretDown className="size-4 shrink-0 opacity-75" weight="bold" aria-hidden="true" />
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-[min(92vw,440px)] p-0">
-              <div className="border-b p-3">
+            <PopoverContent align="end" className="w-[min(92vw,460px)] rounded-2xl p-0">
+              <div className="border-b border-border/75 p-3">
                 <div className="relative">
-                  <Search
-                    className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+                  <MagnifyingGlass
+                    className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+                    weight="bold"
                     aria-hidden="true"
                   />
                   <Input
@@ -187,21 +210,21 @@ export function AdminChecklistPage() {
                     aria-label="Cari dokumen dari Kelola Dokumen"
                     value={pickerQuery}
                     onChange={(e) => setPickerQuery(e.target.value)}
-                    className="pl-9"
+                    className="h-10 rounded-xl pl-10 text-sm"
                   />
                 </div>
               </div>
 
-              <div className="max-h-72 overflow-y-auto divide-y">
+              <div className="max-h-72 divide-y divide-border/70 overflow-y-auto">
                 {documents.length === 0 ? (
-                  <div className="p-4 text-center text-xs text-muted-foreground">
+                  <div className="p-5 text-center text-sm text-muted-foreground">
                     Katalog masih kosong.{' '}
                     <Link to="/admin/dokumen" className="font-semibold text-primary underline">
                       Buat dokumen di Kelola Dokumen
                     </Link>
                   </div>
                 ) : filteredCatalog.length === 0 ? (
-                  <div className="p-4 text-center text-xs text-muted-foreground">
+                  <div className="p-5 text-center text-sm text-muted-foreground">
                     Tidak ada dokumen yang cocok dengan pencarian.
                   </div>
                 ) : (
@@ -214,16 +237,18 @@ export function AdminChecklistPage() {
                     return (
                       <label
                         key={doc.id}
-                        className={`flex cursor-pointer items-start justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-muted/60 ${
-                          assigned ? 'bg-accent/40' : ''
+                        className={`flex cursor-pointer items-start justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 ${
+                          assigned ? 'bg-accent/45' : ''
                         }`}
                       >
                         <div className="min-w-0 flex-1 space-y-0.5">
-                          <p className="text-xs font-semibold text-foreground">{doc.name}</p>
+                          <p className="text-sm font-semibold text-foreground">{doc.name}</p>
                           {doc.description && (
-                            <p className="line-clamp-2 text-[11px] text-muted-foreground">{doc.description}</p>
+                            <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+                              {doc.description}
+                            </p>
                           )}
-                          <p className="text-[11px] text-muted-foreground">
+                          <p className="text-xs tabular-nums text-muted-foreground">
                             {DOCUMENT_KIND_LABEL[doc.kind]} · {DOCUMENT_FORMAT_LABEL[doc.format]} · {usageText}
                           </p>
                         </div>
@@ -240,11 +265,11 @@ export function AdminChecklistPage() {
                 )}
               </div>
 
-              <div className="flex items-center justify-between border-t bg-muted/40 px-3.5 py-2 text-xs text-muted-foreground">
-                <span>
+              <div className="flex items-center justify-between border-t border-border/75 bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground">
+                <span className="font-medium tabular-nums">
                   {selectedCount} dari {documents.length} dokumen dipilih
                 </span>
-                <Link to="/admin/dokumen" className="font-medium text-primary hover:underline">
+                <Link to="/admin/dokumen" className="font-semibold text-primary hover:underline">
                   Kelola Dokumen
                 </Link>
               </div>
@@ -253,39 +278,54 @@ export function AdminChecklistPage() {
         </div>
       </Card>
 
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-sm font-semibold text-foreground">Daftar dokumen</p>
-          <p className="text-xs text-muted-foreground">Urutan ini digunakan pada PDF gabungan.</p>
+          <h2 className="font-display text-lg font-bold text-foreground">Daftar dokumen checklist</h2>
+          <p className="text-sm text-muted-foreground">Gunakan tombol panah untuk mengatur urutan pada PDF gabungan.</p>
         </div>
-        <Badge variant="outline">{items.length} dokumen</Badge>
+        <Badge
+          variant="secondary"
+          className="rounded-full bg-primary/10 px-3.5 py-1 text-[13px] font-semibold tabular-nums text-primary hover:bg-primary/10"
+        >
+          {items.length} dokumen
+        </Badge>
       </div>
 
       {items.length === 0 ? (
-        <Card>
+        <Card className="p-2">
           <EmptyState
-            title="Checklist kosong"
-            hint="Pilih dokumen melalui menu dropdown di atas untuk menambahkannya ke subkategori ini."
-            icon={<ListChecks className="size-5" />}
+            title="Checklist masih kosong"
+            hint="Pilih dokumen melalui menu Pilih Dokumen di atas untuk menambahkannya ke subkategori ini."
+            icon={<ListChecks className="size-6" weight="duotone" aria-hidden="true" />}
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-10 rounded-full px-5"
+                onClick={() => setPickerOpen(true)}
+              >
+                Pilih Dokumen dari Katalog
+              </Button>
+            }
           />
         </Card>
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {items.map((it, idx) => (
-            <Card key={it.id} className="cv-row p-4">
+            <Card key={it.id} className="cv-row p-4 sm:p-5">
               <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 items-start gap-3">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-xs font-bold text-primary">
+                <div className="flex min-w-0 items-start gap-3.5">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary/10 font-mono text-sm font-bold tabular-nums text-primary">
                     {idx + 1}
                   </span>
-                  <div className="min-w-0 space-y-1">
+                  <div className="min-w-0 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <strong className="text-sm text-foreground">{it.name}</strong>
+                      <strong className="text-[15px] font-semibold text-foreground">{it.name}</strong>
                       <KindBadge kind={it.kind} />
                       <FormatBadge format={it.format} />
                     </div>
                     {it.description && (
-                      <p className="text-xs leading-relaxed text-muted-foreground">{it.description}</p>
+                      <p className="text-[13px] leading-relaxed text-muted-foreground">{it.description}</p>
                     )}
                   </div>
                 </div>
@@ -294,23 +334,25 @@ export function AdminChecklistPage() {
                     type="button"
                     variant="ghost"
                     size="icon"
-                    title="Naikkan"
+                    className="size-9 rounded-full"
+                    title="Naikkan urutan"
                     aria-label={`Naikkan ${it.name}`}
                     disabled={idx === 0}
                     onClick={() => void moveItem(it.id, 'up')}
                   >
-                    <ArrowUp className="size-4" aria-hidden="true" />
+                    <ArrowUp className="size-4" weight="bold" aria-hidden="true" />
                   </Button>
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
-                    title="Turunkan"
+                    className="size-9 rounded-full"
+                    title="Turunkan urutan"
                     aria-label={`Turunkan ${it.name}`}
                     disabled={idx === items.length - 1}
                     onClick={() => void moveItem(it.id, 'down')}
                   >
-                    <ArrowDown className="size-4" aria-hidden="true" />
+                    <ArrowDown className="size-4" weight="bold" aria-hidden="true" />
                   </Button>
                 </div>
               </div>

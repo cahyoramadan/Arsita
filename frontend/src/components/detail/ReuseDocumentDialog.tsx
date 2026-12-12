@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Archive, Check, Eye, Search } from 'lucide-react';
+import { Archive, Check, Eye, MagnifyingGlass, Warning } from '@phosphor-icons/react';
 import { api, ApiError } from '@/lib/api';
 import { fmtBytes, fmtDateRange } from '@/lib/format';
 import { useToast } from '@/context/ToastContext';
@@ -140,18 +140,18 @@ export function ReuseDocumentDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => pickingId === null && onOpenChange(next)}>
-      <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-3xl">
+      <DialogContent className="flex max-h-[90dvh] flex-col rounded-2xl sm:max-w-3xl">
         <DialogHeader className="shrink-0">
-          <DialogTitle>Ambil dari Arsip · {item.name}</DialogTitle>
-          <DialogDescription>
+          <DialogTitle className="font-display text-xl font-bold">Ambil dari Arsip · {item.name}</DialogTitle>
+          <DialogDescription className="text-sm">
             Menggunakan ulang berkas PDF dari kegiatan lain tanpa duplikasi penyimpanan di R2.
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3 overflow-y-auto pr-1">
           {isReplace && item.document && (
-            <div className="flex items-start gap-2.5 rounded-lg border border-[var(--status-orange-solid)]/30 bg-[var(--status-orange-bg)] px-3.5 py-2.5 text-xs text-[var(--status-orange)]">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <div className="flex items-start gap-2.5 rounded-xl border border-[var(--status-orange-solid)]/30 bg-[var(--status-orange-bg)] px-3.5 py-2.5 text-[13px] text-[var(--status-orange)]">
+              <Warning className="mt-0.5 size-4 shrink-0" weight="fill" aria-hidden="true" />
               <span>
                 {replacesEditor
                   ? 'Dokumen saat ini dibuat melalui Teks Editor. Mengambil dari arsip akan menggantikan isi Teks Editor dan gambar di dalamnya.'
@@ -162,8 +162,9 @@ export function ReuseDocumentDialog({
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             <div className="relative sm:col-span-3">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              <MagnifyingGlass
+                className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+                weight="bold"
                 aria-hidden="true"
               />
               <Input
@@ -171,7 +172,7 @@ export function ReuseDocumentDialog({
                 aria-label="Cari dokumen arsip"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="pl-9"
+                className="h-10 rounded-xl pl-10 text-sm"
               />
             </div>
 
@@ -182,7 +183,7 @@ export function ReuseDocumentDialog({
                 setSubcategoryId('all');
               }}
             >
-              <SelectTrigger aria-label="Filter kategori" className="w-full">
+              <SelectTrigger aria-label="Filter kategori" className="h-10 w-full rounded-xl text-sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -196,7 +197,7 @@ export function ReuseDocumentDialog({
             </Select>
 
             <Select value={subcategoryId} onValueChange={setSubcategoryId}>
-              <SelectTrigger aria-label="Filter subkategori" className="w-full sm:col-span-2">
+              <SelectTrigger aria-label="Filter subkategori" className="h-10 w-full rounded-xl text-sm sm:col-span-2">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -210,7 +211,7 @@ export function ReuseDocumentDialog({
             </Select>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted/50 px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/50 px-3.5 py-2.5">
             {hasSameMatch ? (
               <div className="flex items-center gap-2">
                 <Checkbox
@@ -218,14 +219,14 @@ export function ReuseDocumentDialog({
                   checked={onlySame}
                   onCheckedChange={(checked) => setOnlySame(Boolean(checked))}
                 />
-                <Label htmlFor="reuse-only-same" className="text-xs font-medium">
+                <Label htmlFor="reuse-only-same" className="text-[13px] font-medium">
                   Hanya dokumen sejenis ({item.name})
                 </Label>
               </div>
             ) : (
-              <span className="text-xs text-muted-foreground">Menampilkan semua arsip kegiatan lain</span>
+              <span className="text-[13px] text-muted-foreground">Menampilkan semua arsip kegiatan lain</span>
             )}
-            <Badge variant="outline" className="text-xs">
+            <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums">
               {filtered.length} dari {docs.length} dokumen
             </Badge>
           </div>
@@ -238,43 +239,46 @@ export function ReuseDocumentDialog({
             <EmptyState
               title="Belum ada arsip dokumen"
               hint="Unggah dokumen pada kegiatan lain terlebih dahulu agar dapat diambil ulang."
-              icon={<Archive className="size-5" />}
+              icon={<Archive className="size-6" weight="duotone" aria-hidden="true" />}
             />
           ) : filtered.length === 0 ? (
             <EmptyState
               title="Tidak ada dokumen yang cocok"
               hint="Coba ubah kata kunci pencarian, kategori, atau matikan filter dokumen sejenis."
-              icon={<Search className="size-5" />}
+              icon={<MagnifyingGlass className="size-6" weight="duotone" aria-hidden="true" />}
             />
           ) : (
             <div className="space-y-2.5">
               {filtered.map((doc) => (
                 <article
                   key={doc.id}
-                  className={`flex flex-col gap-3 rounded-lg border p-3.5 sm:flex-row sm:items-center sm:justify-between ${
-                    doc.same_document ? 'border-primary/40 bg-accent/30' : 'bg-card'
+                  className={`flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
+                    doc.same_document ? 'border-primary/40 bg-accent/30' : 'border-border/80 bg-card'
                   }`}
                 >
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <strong className="text-sm text-foreground">{doc.item_name}</strong>
+                      <strong className="text-[15px] text-foreground">{doc.item_name}</strong>
                       {doc.same_document && (
-                        <Badge className="bg-primary text-primary-foreground text-[11px]">Sejenis</Badge>
+                        <Badge className="rounded-md bg-primary px-2 py-0.5 text-xs text-primary-foreground">
+                          Sejenis
+                        </Badge>
                       )}
-                      <Badge variant="outline" className="text-[11px]">
+                      <Badge variant="outline" className="rounded-md px-2 py-0.5 text-xs">
                         {doc.source === 'editor' ? 'Teks Editor (PDF)' : 'PDF'}
                       </Badge>
                     </div>
-                    <p className="text-xs text-foreground">
+                    <p className="text-[13px] text-foreground">
                       <strong>{doc.activity_name}</strong>{' '}
-                      <span className="text-muted-foreground">
-                        ({doc.activity_code}) · {fmtDateRange(doc.activity_date, doc.activity_end_date)}
+                      <span className="font-mono text-xs text-muted-foreground">({doc.activity_code})</span>{' '}
+                      <span className="tabular-nums text-muted-foreground">
+                        · {fmtDateRange(doc.activity_date, doc.activity_end_date)}
                       </span>
                     </p>
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-[13px] text-muted-foreground">
                       {doc.category_name} › {doc.subcategory_name}
                     </p>
-                    <p className="truncate text-xs text-muted-foreground">
+                    <p className="truncate text-xs tabular-nums text-muted-foreground">
                       {doc.file_name} · {fmtBytes(doc.size_bytes)} · {doc.page_count} hlm
                     </p>
                     {doc.reused_from && (
@@ -285,9 +289,9 @@ export function ReuseDocumentDialog({
                   </div>
 
                   <div className="flex shrink-0 items-center gap-2">
-                    <Button asChild variant="outline" size="sm">
+                    <Button asChild variant="outline" size="sm" className="min-h-9 rounded-full px-3.5 text-[13px]">
                       <a href={`/api/documents/${doc.id}/file`} target="_blank" rel="noopener noreferrer">
-                        <Eye className="size-3.5" aria-hidden="true" />
+                        <Eye className="size-4" weight="duotone" aria-hidden="true" />
                         <span>Lihat</span>
                       </a>
                     </Button>
@@ -296,8 +300,9 @@ export function ReuseDocumentDialog({
                       size="sm"
                       disabled={pickingId !== null}
                       onClick={() => void choose(doc)}
+                      className="min-h-9 rounded-full px-4 text-[13px] font-semibold"
                     >
-                      <Check className="size-3.5" aria-hidden="true" />
+                      <Check className="size-4" weight="bold" aria-hidden="true" />
                       <span>{pickingId === doc.id ? 'Menyimpan...' : 'Pilih'}</span>
                     </Button>
                   </div>
@@ -307,8 +312,14 @@ export function ReuseDocumentDialog({
           )}
         </div>
 
-        <DialogFooter className="shrink-0">
-          <Button type="button" variant="outline" disabled={pickingId !== null} onClick={() => onOpenChange(false)}>
+        <DialogFooter className="shrink-0 pt-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pickingId !== null}
+            onClick={() => onOpenChange(false)}
+            className="min-h-10 rounded-full px-5"
+          >
             Tutup
           </Button>
         </DialogFooter>

@@ -1,34 +1,35 @@
 import type { ReactNode } from 'react';
 import {
-  AlertTriangle,
+  AirplaneTilt,
   Archive,
+  ArrowClockwise,
   Briefcase,
-  Building2,
-  Calendar,
+  Buildings,
+  CalendarBlank,
   Check,
-  ClipboardList,
+  CircleNotch,
+  ClipboardText,
   Clock,
-  Download,
+  DownloadSimple,
   Eye,
-  FileStack,
+  Files,
   FileText,
   Folder,
-  Home,
-  Layers,
-  List,
-  Loader2,
+  GearSix,
+  House,
+  ListBullets,
+  MagnifyingGlass,
   MapPin,
   Package,
-  Plane,
-  RefreshCw,
-  Search,
-  Settings,
+  Stack,
   Tag,
-  Upload,
+  UploadSimple,
   User,
-  Users,
+  UsersThree,
   Wallet,
-} from 'lucide-react';
+  Warning,
+  type IconWeight,
+} from '@phosphor-icons/react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -48,67 +49,69 @@ export function CategoryIcon({
   iconKey,
   code,
   className = 'size-4',
+  weight = 'duotone',
 }: {
   iconKey?: string | null;
   code?: string | null;
   className?: string;
+  weight?: IconWeight;
 }) {
   const key = resolveCategoryIconKey(iconKey, code);
   switch (key) {
     case 'package':
-      return <Package className={className} aria-hidden="true" />;
+      return <Package className={className} weight={weight} aria-hidden="true" />;
     case 'archive':
-      return <Archive className={className} aria-hidden="true" />;
+      return <Archive className={className} weight={weight} aria-hidden="true" />;
     case 'layers':
-      return <Layers className={className} aria-hidden="true" />;
+      return <Stack className={className} weight={weight} aria-hidden="true" />;
     case 'building':
-      return <Building2 className={className} aria-hidden="true" />;
+      return <Buildings className={className} weight={weight} aria-hidden="true" />;
     case 'user':
-      return <User className={className} aria-hidden="true" />;
+      return <User className={className} weight={weight} aria-hidden="true" />;
     case 'briefcase':
-      return <Briefcase className={className} aria-hidden="true" />;
+      return <Briefcase className={className} weight={weight} aria-hidden="true" />;
     case 'wallet':
-      return <Wallet className={className} aria-hidden="true" />;
+      return <Wallet className={className} weight={weight} aria-hidden="true" />;
     case 'plane':
-      return <Plane className={className} aria-hidden="true" />;
+      return <AirplaneTilt className={className} weight={weight} aria-hidden="true" />;
     case 'pin':
-      return <MapPin className={className} aria-hidden="true" />;
+      return <MapPin className={className} weight={weight} aria-hidden="true" />;
     case 'users':
-      return <Users className={className} aria-hidden="true" />;
+      return <UsersThree className={className} weight={weight} aria-hidden="true" />;
     case 'file':
-      return <FileText className={className} aria-hidden="true" />;
+      return <FileText className={className} weight={weight} aria-hidden="true" />;
     case 'calendar':
-      return <Calendar className={className} aria-hidden="true" />;
+      return <CalendarBlank className={className} weight={weight} aria-hidden="true" />;
     case 'list':
-      return <List className={className} aria-hidden="true" />;
+      return <ListBullets className={className} weight={weight} aria-hidden="true" />;
     case 'check':
-      return <Check className={className} aria-hidden="true" />;
+      return <Check className={className} weight={weight === 'duotone' ? 'bold' : weight} aria-hidden="true" />;
     case 'upload':
-      return <Upload className={className} aria-hidden="true" />;
+      return <UploadSimple className={className} weight={weight} aria-hidden="true" />;
     case 'download':
-      return <Download className={className} aria-hidden="true" />;
+      return <DownloadSimple className={className} weight={weight} aria-hidden="true" />;
     case 'eye':
-      return <Eye className={className} aria-hidden="true" />;
+      return <Eye className={className} weight={weight} aria-hidden="true" />;
     case 'clock':
-      return <Clock className={className} aria-hidden="true" />;
+      return <Clock className={className} weight={weight} aria-hidden="true" />;
     case 'alert':
-      return <AlertTriangle className={className} aria-hidden="true" />;
+      return <Warning className={className} weight={weight} aria-hidden="true" />;
     case 'merge':
-      return <FileStack className={className} aria-hidden="true" />;
+      return <Files className={className} weight={weight} aria-hidden="true" />;
     case 'settings':
-      return <Settings className={className} aria-hidden="true" />;
+      return <GearSix className={className} weight={weight} aria-hidden="true" />;
     case 'refresh':
-      return <RefreshCw className={className} aria-hidden="true" />;
+      return <ArrowClockwise className={className} weight={weight} aria-hidden="true" />;
     case 'home':
-      return <Home className={className} aria-hidden="true" />;
+      return <House className={className} weight={weight} aria-hidden="true" />;
     case 'search':
-      return <Search className={className} aria-hidden="true" />;
+      return <MagnifyingGlass className={className} weight={weight} aria-hidden="true" />;
     case 'clipboard':
-      return <ClipboardList className={className} aria-hidden="true" />;
+      return <ClipboardText className={className} weight={weight} aria-hidden="true" />;
     case 'tag':
-      return <Tag className={className} aria-hidden="true" />;
+      return <Tag className={className} weight={weight} aria-hidden="true" />;
     default:
-      return <Folder className={className} aria-hidden="true" />;
+      return <Folder className={className} weight={weight} aria-hidden="true" />;
   }
 }
 
@@ -124,7 +127,7 @@ export function ProgressIndicator({
   const label = isDone ? 'Lengkap' : isPartial ? 'Sebagian' : 'Belum ada';
 
   return (
-    <span className="inline-flex items-center gap-2 text-xs font-semibold">
+    <span className="inline-flex items-center gap-2 text-[13px] font-semibold tabular-nums">
       <span
         className={`inline-grid size-6 shrink-0 place-items-center rounded-full text-white ${
           isDone
@@ -136,11 +139,11 @@ export function ProgressIndicator({
         aria-hidden="true"
       >
         {isDone ? (
-          <Check className="size-3.5 stroke-[3]" />
+          <Check className="size-3.5" weight="bold" />
         ) : isPartial ? (
-          <Clock className="size-3.5 stroke-[2.5]" />
+          <Clock className="size-3.5" weight="bold" />
         ) : (
-          <AlertTriangle className="size-3.5 stroke-[2.5]" />
+          <Warning className="size-3.5" weight="bold" />
         )}
       </span>
       {withText && (
@@ -169,8 +172,8 @@ export function KindBadge({ kind }: { kind: DocumentKind }) {
       variant="outline"
       className={
         kind === 'wajib'
-          ? 'border-primary/30 bg-accent text-accent-foreground'
-          : 'border-border bg-muted text-muted-foreground'
+          ? 'rounded-md border-primary/25 bg-accent px-2 py-0.5 text-xs font-semibold text-accent-foreground'
+          : 'rounded-md border-border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground'
       }
     >
       {DOCUMENT_KIND_LABEL[kind] || kind}
@@ -180,7 +183,10 @@ export function KindBadge({ kind }: { kind: DocumentKind }) {
 
 export function FormatBadge({ format }: { format: DocumentFormat }) {
   return (
-    <Badge variant="outline" className="border-border bg-card text-foreground">
+    <Badge
+      variant="outline"
+      className="rounded-md border-border bg-card px-2 py-0.5 text-xs font-medium text-foreground"
+    >
       {DOCUMENT_FORMAT_LABEL[format] || format}
     </Badge>
   );
@@ -189,8 +195,8 @@ export function FormatBadge({ format }: { format: DocumentFormat }) {
 export function LoadingState({ label = 'Memuat data...' }: { label?: string }) {
   return (
     <div className="flex min-h-[220px] flex-col items-center justify-center gap-3 py-12 text-muted-foreground">
-      <Loader2 className="size-6 animate-spin text-primary" aria-hidden="true" />
-      <span className="text-sm">{label}</span>
+      <CircleNotch className="size-7 animate-spin text-primary" weight="bold" aria-hidden="true" />
+      <span className="text-[15px] font-medium">{label}</span>
     </div>
   );
 }
@@ -199,9 +205,9 @@ export function ErrorAlert({ message }: { message: string }) {
   return (
     <div
       role="alert"
-      className="flex items-start gap-2.5 rounded-lg border border-[var(--status-red-solid)]/30 bg-[var(--status-red-bg)] px-4 py-3 text-sm text-[var(--status-red)]"
+      className="flex items-start gap-2.5 rounded-xl border border-[var(--status-red-solid)]/30 bg-[var(--status-red-bg)] px-4 py-3 text-sm font-medium text-[var(--status-red)]"
     >
-      <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+      <Warning className="mt-0.5 size-4 shrink-0" weight="fill" aria-hidden="true" />
       <span>{message}</span>
     </div>
   );
@@ -219,12 +225,12 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center">
-      <div className="grid size-11 place-items-center rounded-xl bg-muted text-muted-foreground">
-        {icon ?? <Folder className="size-5" aria-hidden="true" />}
+    <div className="flex flex-col items-center justify-center gap-2.5 px-6 py-12 text-center">
+      <div className="grid size-12 place-items-center rounded-2xl bg-muted text-muted-foreground">
+        {icon ?? <Folder className="size-6" weight="duotone" aria-hidden="true" />}
       </div>
-      <p className="text-sm font-semibold text-foreground">{title}</p>
-      <p className="max-w-md text-xs text-muted-foreground">{hint}</p>
+      <p className="font-display text-base font-bold text-foreground">{title}</p>
+      <p className="max-w-md text-sm text-muted-foreground">{hint}</p>
       {action && <div className="mt-2">{action}</div>}
     </div>
   );
