@@ -29,8 +29,8 @@ export function LoginPage() {
         password,
       });
       setCsrf(res.csrf);
-      await completeLogin();
       window.location.hash = '#/home';
+      await completeLogin();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Gagal masuk ke aplikasi.');
       setPassword('');

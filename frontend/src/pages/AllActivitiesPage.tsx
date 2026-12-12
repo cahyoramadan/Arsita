@@ -4,6 +4,7 @@ import {
   ArrowCounterClockwise,
   CalendarBlank,
   DownloadSimple,
+  Eye,
   FolderOpen,
   MagnifyingGlass,
   MapPin,
@@ -412,15 +413,32 @@ export function AllActivitiesPage() {
                       </Link>
                     </Button>
                     {a.merged_available && (
-                      <Button
-                        asChild
-                        className="min-h-10 rounded-full bg-[var(--status-green-solid)] px-4 text-sm font-semibold text-white hover:bg-[var(--status-green-solid)]/90"
-                      >
-                        <a href={`/api/activities/${a.id}/merged`}>
-                          <DownloadSimple className="size-4" weight="bold" aria-hidden="true" />
-                          <span>Unduh PDF</span>
-                        </a>
-                      </Button>
+                      <>
+                        <Button
+                          asChild
+                          variant="outline"
+                          className="min-h-10 rounded-full px-3.5 text-sm font-semibold"
+                        >
+                          <a
+                            href={`/api/activities/${a.id}/merged?inline=1`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Lihat PDF gabungan"
+                          >
+                            <Eye className="size-4" weight="duotone" aria-hidden="true" />
+                            <span>Lihat</span>
+                          </a>
+                        </Button>
+                        <Button
+                          asChild
+                          className="min-h-10 rounded-full bg-[var(--status-green-solid)] px-4 text-sm font-semibold text-white hover:bg-[var(--status-green-solid)]/90"
+                        >
+                          <a href={`/api/activities/${a.id}/merged`}>
+                            <DownloadSimple className="size-4" weight="bold" aria-hidden="true" />
+                            <span>Unduh PDF</span>
+                          </a>
+                        </Button>
+                      </>
                     )}
                   </div>
                 </article>
@@ -437,7 +455,7 @@ export function AllActivitiesPage() {
                     <TableHead className="min-w-[180px]">Kategori & Subkategori</TableHead>
                     <TableHead className="min-w-[140px]">Lokasi</TableHead>
                     <TableHead className="min-w-[145px]">PIC</TableHead>
-                    <TableHead className="w-[90px] text-center">PDF</TableHead>
+                    <TableHead className="w-[108px] text-center">PDF</TableHead>
                     <TableHead className="w-[185px] text-center">Status Dokumen</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -466,21 +484,33 @@ export function AllActivitiesPage() {
                       </TableCell>
                       <TableCell className="text-center">
                         {a.merged_available ? (
-                          <a
-                            href={`/api/activities/${a.id}/merged`}
-                            title="Unduh PDF gabungan"
-                            aria-label={`Unduh PDF gabungan ${a.name}`}
-                            className="inline-grid size-10 place-items-center rounded-full bg-[var(--status-green-solid)] text-white transition-opacity hover:opacity-90"
-                          >
-                            <DownloadSimple className="size-[18px]" weight="bold" aria-hidden="true" />
-                          </a>
+                          <div className="inline-flex items-center justify-center gap-1.5">
+                            <a
+                              href={`/api/activities/${a.id}/merged?inline=1`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Lihat PDF gabungan"
+                              aria-label={`Lihat PDF gabungan ${a.name}`}
+                              className="inline-grid size-9 place-items-center rounded-full border border-border bg-card text-foreground transition-colors hover:bg-muted"
+                            >
+                              <Eye className="size-4" weight="duotone" aria-hidden="true" />
+                            </a>
+                            <a
+                              href={`/api/activities/${a.id}/merged`}
+                              title="Unduh PDF gabungan"
+                              aria-label={`Unduh PDF gabungan ${a.name}`}
+                              className="inline-grid size-9 place-items-center rounded-full bg-[var(--status-green-solid)] text-white transition-opacity hover:opacity-90"
+                            >
+                              <DownloadSimple className="size-4" weight="bold" aria-hidden="true" />
+                            </a>
+                          </div>
                         ) : (
                           <span
                             title="PDF gabungan tersedia setelah dokumen wajib lengkap"
                             aria-label="PDF gabungan belum tersedia"
-                            className="inline-grid size-10 place-items-center rounded-full bg-muted text-muted-foreground/70"
+                            className="inline-grid size-9 place-items-center rounded-full bg-muted text-muted-foreground/70"
                           >
-                            <DownloadSimple className="size-[18px]" weight="regular" aria-hidden="true" />
+                            <DownloadSimple className="size-4" weight="regular" aria-hidden="true" />
                           </span>
                         )}
                       </TableCell>

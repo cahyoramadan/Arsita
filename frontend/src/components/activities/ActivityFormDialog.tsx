@@ -41,7 +41,7 @@ export function ActivityFormDialog({
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [location, setLocation] = useState('');
-  const [picUserId, setPicUserId] = useState('');
+  const [picContactId, setPicContactId] = useState('');
   const [notes, setNotes] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -52,8 +52,8 @@ export function ActivityFormDialog({
     setStartDate(activity?.activity_date || '');
     setEndDate(activity?.activity_end_date || activity?.activity_date || '');
     setLocation(activity?.location || '');
-    const initialPic = activity?.pic_user_id || activity?.pic_contact_id || activity?.pics?.[0]?.id;
-    setPicUserId(initialPic ? String(initialPic) : '');
+    const initialPic = activity?.pic_contact_id || activity?.pics?.[0]?.id;
+    setPicContactId(initialPic ? String(initialPic) : '');
     setNotes(activity?.notes || '');
     setError('');
   }, [open, activity]);
@@ -68,7 +68,7 @@ export function ActivityFormDialog({
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError('');
-    if (!picUserId) {
+    if (!picContactId) {
       setError('PIC kegiatan wajib dipilih.');
       return;
     }
@@ -80,7 +80,7 @@ export function ActivityFormDialog({
         activity_end_date: endDate || startDate,
         location,
         notes,
-        pic_user_id: Number(picUserId),
+        pic_contact_id: Number(picContactId),
       };
       if (isEdit && activity) {
         await api.put(`/api/activities/${activity.id}`, payload);
@@ -97,7 +97,7 @@ export function ActivityFormDialog({
     }
   }
 
-  const currentPicId = activity?.pic_user_id || activity?.pic_contact_id || activity?.pics?.[0]?.id;
+  const currentPicId = activity?.pic_contact_id || activity?.pics?.[0]?.id;
   const picChoices: PicContact[] =
     isEdit && currentPicId && !pics.some((p) => p.id === currentPicId) && activity?.pics?.[0]
       ? [{ id: currentPicId, full_name: activity.pics[0].name, is_active: true }, ...pics]
@@ -111,7 +111,7 @@ export function ActivityFormDialog({
             {isEdit ? 'Edit Kegiatan' : 'Tambah Kegiatan'}
           </DialogTitle>
           <DialogDescription className="text-sm">
-            Lengkapi informasi kegiatan dan pilih akun Admin atau PIC yang bertanggung jawab.
+            Lengkapi informasi kegiatan dan pilih PIC yang bertanggung jawab.
           </DialogDescription>
         </DialogHeader>
 
@@ -182,9 +182,9 @@ export function ActivityFormDialog({
               <Label htmlFor="act-pic" className="text-sm font-semibold">
                 PIC
               </Label>
-              <Select value={picUserId} onValueChange={setPicUserId}>
+              <Select value={picContactId} onValueChange={setPicContactId}>
                 <SelectTrigger id="act-pic" className="h-10 w-full rounded-xl text-sm">
-                  <SelectValue placeholder="Pilih PIC (Admin / PIC)" />
+                  <SelectValue placeholder="Pilih PIC kegiatan" />
                 </SelectTrigger>
                 <SelectContent>
                   {picChoices.map((pic) => {
@@ -192,13 +192,17 @@ export function ActivityFormDialog({
                     return (
                       <SelectItem key={pic.id} value={String(pic.id)} disabled={disabled}>
                         {pic.full_name}
-                        {pic.role_label ? ` (${pic.role_label})` : ''}
                         {pic.is_active ? '' : ' (nonaktif)'}
                       </SelectItem>
                     );
                   })}
                 </SelectContent>
               </Select>
+              {picChoices.length === 0 && (
+                <p className="text-xs text-muted-foreground">
+                  Belum ada data PIC aktif. Tambahkan melalui menu Manajemen Akun & PIC.
+                </p>
+              )}
             </div>
           </div>
 

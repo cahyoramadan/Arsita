@@ -1036,11 +1036,11 @@ def rebuild_merged(db, activity_id, user=None):
     with _merge_lock:
         act = db.execute(
             "SELECT a.*, s.name AS sub_name, s.is_default AS sub_is_default, "
-            "c.name AS cat_name, c.code AS cat_code, u.full_name AS pic_full_name "
+            "c.name AS cat_name, c.code AS cat_code, p.full_name AS pic_full_name "
             "FROM activities a "
             "JOIN subcategories s ON s.id=a.subcategory_id "
             "JOIN categories c ON c.id=s.category_id "
-            "LEFT JOIN users u ON u.id=a.pic_user_id "
+            "LEFT JOIN pic_contacts p ON p.id=a.pic_contact_id "
             "WHERE a.id=?",
             (activity_id,),
         ).fetchone()

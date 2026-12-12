@@ -98,13 +98,13 @@ def role_required(*roles):
     return deco
 
 
-ALL_ROLES = ("admin", "pic", "operator")
-WEB_MANAGEABLE_ROLES = ("pic", "operator")
-PIC_ASSIGNABLE_ROLES = ("admin", "pic")
+ALL_ROLES = ("admin", "operator")
+WEB_MANAGEABLE_ROLES = ("operator",)
+PIC_ASSIGNABLE_ROLES = ("admin",)
 
 admin_required = role_required("admin")
-manager_required = role_required("admin", "pic")
-activity_creator_required = role_required("admin", "pic", "operator")
+manager_required = admin_required
+activity_creator_required = role_required("admin", "operator")
 
 
 def can_access_activity(db, user, activity_id):
@@ -112,7 +112,7 @@ def can_access_activity(db, user, activity_id):
 
 
 def can_manage_activities(user):
-    return user["role"] in PIC_ASSIGNABLE_ROLES
+    return user["role"] == "admin"
 
 
 def can_view_history(user):

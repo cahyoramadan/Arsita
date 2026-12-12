@@ -1,4 +1,4 @@
-export type UserRole = 'admin' | 'pic' | 'operator';
+export type UserRole = 'admin' | 'operator';
 
 export interface User {
   id: number;
@@ -32,10 +32,7 @@ export interface NavCategory {
 
 export interface PicContact {
   id: number;
-  username?: string;
   full_name: string;
-  role?: UserRole;
-  role_label?: string;
   is_active: number | boolean;
   activity_count?: number;
   created_at?: string;
@@ -44,8 +41,6 @@ export interface PicContact {
 export interface ActivityPic {
   id: number;
   name: string;
-  role?: UserRole;
-  role_label?: string;
 }
 
 export interface ProgressInfo {

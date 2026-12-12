@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS roles (
   id BIGSERIAL PRIMARY KEY,
-  name TEXT NOT NULL UNIQUE CHECK (name IN ('admin', 'pic', 'operator')),
+  name TEXT NOT NULL UNIQUE CHECK (name IN ('admin', 'operator')),
   label TEXT NOT NULL
 );
 

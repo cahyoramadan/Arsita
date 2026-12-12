@@ -16,6 +16,8 @@
   --card: #ffffff;
   --card-foreground: #111827;
   --card-shadow: 0 2px 12px rgba(15, 23, 42, 0.045);
+  --card-shadow-hover: 0 14px 30px rgba(11, 92, 173, 0.11), 0 4px 10px rgba(15, 23, 42, 0.05);
+  --border-hover: #bdd7f4;
   --popover: #ffffff;
   --popover-foreground: #111827;
   --primary: #0b5cad;
@@ -61,6 +63,8 @@
   --card: #1d2024;
   --card-foreground: #f1f5f9;
   --card-shadow: 0 2px 14px rgba(0, 0, 0, 0.24);
+  --card-shadow-hover: 0 16px 34px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(92, 168, 246, 0.24);
+  --border-hover: rgba(92, 168, 246, 0.42);
   --popover: #1d2024;
   --popover-foreground: #f1f5f9;
   --primary: #5ca8f6;
@@ -209,6 +213,15 @@
 
 .arsita-card {
   box-shadow: var(--card-shadow);
+}
+
+.arsita-hover-card {
+  transition: border-color 220ms ease, box-shadow 260ms ease, background-color 200ms ease;
+}
+
+.arsita-hover-card:hover {
+  border-color: var(--border-hover);
+  box-shadow: var(--card-shadow-hover);
 }
 
 .arsita-welcome-banner {

@@ -83,12 +83,10 @@ def pics_of(db, ids):
         return out
     ph = ",".join("?" * len(ids))
     for r in db.execute(
-            f"SELECT a.id AS activity_id, u.id, u.full_name, rl.name AS role, rl.label AS role_label "
-            f"FROM activities a JOIN users u ON u.id=a.pic_user_id JOIN roles rl ON rl.id=u.role_id "
-            f"WHERE a.id IN ({ph}) ORDER BY u.full_name", list(ids)):
-        out[r["activity_id"]].append({
-            "id": r["id"], "name": r["full_name"], "role": r["role"], "role_label": r["role_label"],
-        })
+            f"SELECT a.id AS activity_id, p.id, p.full_name "
+            f"FROM activities a JOIN pic_contacts p ON p.id=a.pic_contact_id "
+            f"WHERE a.id IN ({ph}) ORDER BY p.full_name", list(ids)):
+        out[r["activity_id"]].append({"id": r["id"], "name": r["full_name"]})
     return out
 
 
@@ -99,8 +97,7 @@ def activity_summary(a, pics, prog, merged_ok, include_actor=False):
         "location": a["location"], "notes": a["notes"], "subcategory_id": a["subcategory_id"],
         "subcategory_name": a["sub_name"], "category_id": a["category_id"], "category_name": a["cat_name"],
         "category_code": a["cat_code"], "created_at": a["created_at"], "pics": pics, "progress": prog,
-        "pic_user_id": a["pic_user_id"],
-        "pic_contact_id": a["pic_user_id"],
+        "pic_contact_id": a["pic_contact_id"],
         "created_by_name": a["created_by_name"] if include_actor else None,
         "merged_available": merged_ok,
     }
@@ -130,7 +127,7 @@ def query_activities(db, user, subcategory_id=None, q=None, date_from=None, date
         sql += " AND a.activity_date<=?"
         args.append(services.parse_date(date_to, "date_to"))
     if pic_id:
-        sql += " AND a.pic_user_id=?"
+        sql += " AND a.pic_contact_id=?"
         args.append(pic_id)
     sql += f" ORDER BY {order}"
     rows = db.execute(sql, args).fetchall()
@@ -188,8 +185,8 @@ def me():
 @bp.put("/me/profile")
 @login_required
 def update_my_profile():
-    if g.user["role"] not in ("operator", "pic"):
-        raise ApiError("Edit profil mandiri tersedia untuk akun PIC dan Operator.", 403)
+    if g.user["role"] != "operator":
+        raise ApiError("Edit profil mandiri tersedia untuk akun Operator.", 403)
     data = body()
     full_name = text(data, "full_name", "Nama lengkap", 100)
     new_password = data.get("new_password") or ""
@@ -401,7 +398,11 @@ def create_user():
     if role == "admin":
         raise ApiError("Akun Admin tidak dapat dibuat melalui halaman web.", 403, "role")
     if role not in WEB_MANAGEABLE_ROLES:
-        raise ApiError("Peran akun harus PIC atau Operator.", 400, "role")
+        raise ApiError(
+            "Hanya akun Operator yang dapat dibuat melalui halaman web. PIC adalah data kontak, bukan akun login.",
+            400,
+            "role",
+        )
     db = get_db()
     if db.execute("SELECT 1 FROM users WHERE lower(username)=lower(?)", (username,)).fetchone():
         raise ApiError("Username sudah digunakan.", 409, "username")
@@ -429,7 +430,7 @@ def update_user(uid):
     if new_role == "admin":
         raise ApiError("Peran akun tidak dapat diubah menjadi Admin melalui halaman web.", 403, "role")
     if new_role not in WEB_MANAGEABLE_ROLES:
-        raise ApiError("Peran akun harus PIC atau Operator.", 400, "role")
+        raise ApiError("Peran akun web hanya tersedia untuk Operator.", 400, "role")
     is_active = u["is_active"]
     if "is_active" in data:
         is_active = 1 if data["is_active"] else 0
@@ -464,15 +465,11 @@ def delete_user(uid):
         raise ApiError("Akun Admin tidak dapat dihapus melalui halaman web.", 403)
     if uid == g.user["id"]:
         raise ApiError("Anda tidak dapat menghapus akun sendiri.", 400)
-    if db.execute("SELECT 1 FROM activities WHERE pic_user_id=? LIMIT 1", (uid,)).fetchone():
-        raise ApiError(
-            "Akun masih tercatat sebagai PIC pada kegiatan. Nonaktifkan akun atau ubah PIC kegiatan terlebih dahulu.",
-            409,
-        )
     db.execute(
         "UPDATE uploaded_documents SET uploaded_by_name=? WHERE uploaded_by=? AND uploaded_by_name=''",
         (u["full_name"] or u["username"], uid))
     db.execute("UPDATE activities SET assigned_operator_id=NULL WHERE assigned_operator_id=?", (uid,))
+    db.execute("UPDATE activities SET pic_user_id=NULL WHERE pic_user_id=?", (uid,))
     db.execute("DELETE FROM users WHERE id=?", (uid,))
     services.log_history(db, None, None, u["full_name"] or u["username"], "user_delete", g.user,
                          entity_type="user", detail=f"@{u['username']} · Peran {u['role_label']}")
@@ -480,32 +477,90 @@ def delete_user(uid):
     return jsonify({"ok": True})
 
 
-def _query_pic_options(db, active_only=False):
-    seed_admin = (current_app.config.get("SEED_ADMIN_USERNAME") or "admin").lower()
+def _query_pic_contacts(db, active_only=False):
     sql = (
-        "SELECT u.id, u.username, u.full_name, u.is_active, r.name AS role, r.label AS role_label "
-        "FROM users u JOIN roles r ON r.id=u.role_id "
-        "WHERE r.name IN ('admin', 'pic') AND lower(u.username) != ?"
+        "SELECT p.id, p.full_name, p.is_active, p.created_at, "
+        "(SELECT COUNT(*) FROM activities a WHERE a.pic_contact_id=p.id) AS activity_count "
+        "FROM pic_contacts p"
     )
-    args = [seed_admin]
     if active_only:
-        sql += " AND u.is_active=1"
-    sql += " ORDER BY CASE r.name WHEN 'admin' THEN 0 ELSE 1 END, lower(u.full_name), u.id"
-    return [dict(row) for row in db.execute(sql, args)]
+        sql += " WHERE p.is_active=1"
+    sql += " ORDER BY lower(p.full_name), p.id"
+    return [dict(row) for row in db.execute(sql)]
 
 
 @bp.get("/pic-options")
 @login_required
 def list_pic_options():
-    rows = _query_pic_options(get_db(), active_only=request.args.get("active") == "1")
+    rows = _query_pic_contacts(get_db(), active_only=request.args.get("active") == "1")
     return jsonify({"pics": rows})
 
 
 @bp.get("/pic-contacts")
 @login_required
 def list_pic_contacts():
-    rows = _query_pic_options(get_db(), active_only=request.args.get("active") == "1")
+    rows = _query_pic_contacts(get_db(), active_only=request.args.get("active") == "1")
     return jsonify({"pic_contacts": rows})
+
+
+@bp.post("/pic-contacts")
+@admin_required
+def create_pic_contact():
+    db = get_db()
+    full_name = text(body(), "full_name", "Nama PIC", 100)
+    contact_id = insert_id(
+        db, "INSERT INTO pic_contacts(full_name, created_by) VALUES (?, ?)", (full_name, g.user["id"]))
+    services.log_history(db, None, None, full_name, "pic_create", g.user,
+                         entity_type="pic", detail="Data PIC kegiatan")
+    db.commit()
+    return jsonify({"id": contact_id}), 201
+
+
+@bp.put("/pic-contacts/<int:contact_id>")
+@admin_required
+def update_pic_contact(contact_id):
+    db = get_db()
+    contact = row_or_404(db, "SELECT * FROM pic_contacts WHERE id=?", (contact_id,), "PIC tidak ditemukan.")
+    data = body()
+    full_name = text(data, "full_name", "Nama PIC", 100) if "full_name" in data else contact["full_name"]
+    is_active = contact["is_active"]
+    if "is_active" in data:
+        if not isinstance(data["is_active"], bool):
+            raise ApiError("Status PIC tidak valid.", 400, "is_active")
+        is_active = 1 if data["is_active"] else 0
+    db.execute(
+        "UPDATE pic_contacts SET full_name=?, is_active=?, updated_at=? WHERE id=?",
+        (full_name, is_active, now_iso(), contact_id),
+    )
+    services.log_history(
+        db, None, None, full_name, "pic_update", g.user, entity_type="pic",
+        detail="Aktif" if is_active else "Nonaktif",
+    )
+    db.commit()
+    if full_name != contact["full_name"]:
+        for r in db.execute(
+            "SELECT a.id FROM activities a JOIN merged_results m ON m.activity_id=a.id "
+            "WHERE a.pic_contact_id=? AND m.is_valid=1",
+            (contact_id,),
+        ).fetchall():
+            services.rebuild_merged(db, r["id"], g.user)
+    return jsonify({"ok": True})
+
+
+@bp.delete("/pic-contacts/<int:contact_id>")
+@admin_required
+def delete_pic_contact(contact_id):
+    db = get_db()
+    contact = row_or_404(db, "SELECT * FROM pic_contacts WHERE id=?", (contact_id,), "PIC tidak ditemukan.")
+    if db.execute("SELECT 1 FROM activities WHERE pic_contact_id=? LIMIT 1", (contact_id,)).fetchone():
+        raise ApiError(
+            "PIC masih tercatat pada kegiatan. Nonaktifkan PIC atau ubah PIC kegiatan terlebih dahulu.",
+            409,
+        )
+    db.execute("DELETE FROM pic_contacts WHERE id=?", (contact_id,))
+    services.log_history(db, None, None, contact["full_name"], "pic_delete", g.user, entity_type="pic")
+    db.commit()
+    return jsonify({"ok": True})
 
 
 def _renumber(db, table, scope_col, scope_val):
@@ -930,7 +985,7 @@ def list_activities():
     return jsonify({"activities": rows})
 
 
-def _activity_fields(db, data, creating, current_pic_user_id=None):
+def _activity_fields(db, data, creating, current_pic_contact_id=None):
     name = text(data, "name", "Nama kegiatan", 200)
     adate = services.parse_date(data.get("activity_date"))
     end_date = services.parse_date(data.get("activity_end_date") or adate, "activity_end_date")
@@ -938,19 +993,17 @@ def _activity_fields(db, data, creating, current_pic_user_id=None):
         raise ApiError("Tanggal selesai harus sama dengan atau setelah tanggal mulai.", 400, "activity_end_date")
     location = text(data, "location", "Tempat kegiatan", 200)
     notes = text(data, "notes", "Keterangan tambahan", 2000, required=False)
-    raw_pic = data.get("pic_user_id") if data.get("pic_user_id") is not None else data.get("pic_contact_id")
-    pic_user_id = to_int(raw_pic, "PIC")
-    seed_admin = (current_app.config.get("SEED_ADMIN_USERNAME") or "admin").lower()
-    if pic_user_id != current_pic_user_id and not db.execute(
-            "SELECT 1 FROM users u JOIN roles r ON r.id=u.role_id "
-            "WHERE u.id=? AND u.is_active=1 AND r.name IN ('admin', 'pic') AND lower(u.username) != ?",
-            (pic_user_id, seed_admin)).fetchone():
-        raise ApiError("PIC yang dipilih harus akun Admin atau PIC yang aktif.", 400, "pic_user_id")
+    raw_pic = data.get("pic_contact_id") if data.get("pic_contact_id") is not None else data.get("pic_user_id")
+    pic_contact_id = to_int(raw_pic, "PIC")
+    if pic_contact_id != current_pic_contact_id and not db.execute(
+            "SELECT 1 FROM pic_contacts WHERE id=? AND is_active=1",
+            (pic_contact_id,)).fetchone():
+        raise ApiError("PIC yang dipilih tidak valid atau tidak aktif.", 400, "pic_contact_id")
     sub = None
     if creating:
         sub = to_int(data.get("subcategory_id"), "Subkategori")
         row_or_404(db, "SELECT 1 FROM subcategories WHERE id=?", (sub,), "Subkategori tidak ditemukan.")
-    return name, adate, end_date, location, notes, pic_user_id, sub
+    return name, adate, end_date, location, notes, pic_contact_id, sub
 
 
 @bp.post("/activities")
@@ -958,11 +1011,11 @@ def _activity_fields(db, data, creating, current_pic_user_id=None):
 def create_activity():
     db = get_db()
     data = body()
-    name, adate, end_date, location, notes, pic_user_id, sub = _activity_fields(db, data, True)
+    name, adate, end_date, location, notes, pic_contact_id, sub = _activity_fields(db, data, True)
     aid = insert_id(
-        db, "INSERT INTO activities(subcategory_id,pic_user_id,name,activity_date,"
+        db, "INSERT INTO activities(subcategory_id,pic_contact_id,name,activity_date,"
             "activity_end_date,location,notes,created_by) VALUES (?,?,?,?,?,?,?,?)",
-        (sub, pic_user_id, name, adate, end_date, location, notes, g.user["id"]))
+        (sub, pic_contact_id, name, adate, end_date, location, notes, g.user["id"]))
     db.execute("UPDATE activities SET code=? WHERE id=?", (f"KGT-{aid:06d}", aid))
     services.log_history(db, aid, None, name, "create", g.user)
     db.commit()
@@ -974,15 +1027,15 @@ def create_activity():
 def update_activity(aid):
     db = get_db()
     act = activity_for(db, aid)
-    name, adate, end_date, location, notes, pic_user_id, _ = _activity_fields(
-        db, body(), False, act["pic_user_id"])
+    name, adate, end_date, location, notes, pic_contact_id, _ = _activity_fields(
+        db, body(), False, act["pic_contact_id"])
     old_keys = []
     created_keys = []
     try:
         db.execute(
             "UPDATE activities SET name=?, activity_date=?, activity_end_date=?, location=?, notes=?, "
-            "pic_user_id=?, updated_at=? WHERE id=?",
-            (name, adate, end_date, location, notes, pic_user_id, now_iso(), aid))
+            "pic_contact_id=?, updated_at=? WHERE id=?",
+            (name, adate, end_date, location, notes, pic_contact_id, now_iso(), aid))
         db.execute(
             "UPDATE uploaded_documents SET source_activity_name=? WHERE source_activity_id=?",
             (name, aid))
@@ -1011,8 +1064,8 @@ def update_activity(aid):
         services.safe_delete(old_key)
     # nama/tanggal/tempat/PIC berubah atau berkas dipindahkan -> cover & nama file PDF gabungan ikut diperbarui
     cover_changed = (
-        act["name"], act["activity_date"], act["activity_end_date"], act["location"], act["pic_user_id"],
-    ) != (name, adate, end_date, location, pic_user_id)
+        act["name"], act["activity_date"], act["activity_end_date"], act["location"], act["pic_contact_id"],
+    ) != (name, adate, end_date, location, pic_contact_id)
     if cover_changed or old_keys:
         services.rebuild_merged(db, aid, g.user)
     return jsonify({"ok": True})

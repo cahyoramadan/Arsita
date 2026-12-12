@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { motion } from 'motion/react';
 import {
   CaretDown,
   CaretRight,
@@ -22,6 +23,7 @@ import { initials } from '@/lib/format';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { useToast } from '@/context/ToastContext';
+import { useWelcomeMotion } from '@/context/WelcomeMotionContext';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import {
@@ -57,13 +59,50 @@ import {
 import { CategoryIcon, ErrorAlert } from '@/components/common/StatusUI';
 import type { User } from '@/types/arsita';
 
+function ShellReveal({
+  axis = 'x',
+  delay = 0,
+  className,
+  children,
+}: {
+  axis?: 'x' | 'y';
+  delay?: number;
+  className?: string;
+  children: ReactNode;
+}) {
+  const { stage } = useWelcomeMotion();
+  const offset = axis === 'x' ? { x: -22, y: 0 } : { x: 0, y: -16 };
+  const isHeld = stage === 'playing';
+  const choreographed = stage === 'playing' || stage === 'revealing' || stage === 'done';
+
+  return (
+    <motion.div
+      className={className}
+      initial={stage === 'playing' ? { opacity: 0, ...offset } : false}
+      animate={isHeld ? { opacity: 0, ...offset } : { opacity: 1, x: 0, y: 0 }}
+      transition={
+        choreographed
+          ? {
+              x: { type: 'spring', stiffness: 290, damping: 24, mass: 0.88, delay },
+              y: { type: 'spring', stiffness: 280, damping: 24, mass: 0.88, delay },
+              opacity: { duration: 0.36, ease: [0.22, 1, 0.36, 1], delay },
+            }
+          : { duration: 0 }
+      }
+    >
+      {children}
+    </motion.div>
+  );
+}
+
 function ArsitaSidebar({ onEditProfile }: { onEditProfile: () => void }) {
-  const { user, nav, isAdmin, canManage, isPic, isOperator, activeCatId, activeSubId, logout } = useAuth();
+  const { user, nav, isAdmin, canManage, isOperator, activeCatId, activeSubId, logout } = useAuth();
+  const { isSplashVisible } = useWelcomeMotion();
   const { isMobile, setOpenMobile } = useSidebar();
   const location = useLocation();
   const path = location.pathname;
   const [openGroups, setOpenGroups] = useState<Record<number, boolean>>({});
-  const canEditProfile = isPic || isOperator;
+  const canEditProfile = isOperator;
 
   useEffect(() => {
     if (activeCatId) {
@@ -84,19 +123,26 @@ function ArsitaSidebar({ onEditProfile }: { onEditProfile: () => void }) {
           className="flex flex-col items-center justify-center gap-2 rounded-xl py-0.5 text-center"
         >
           <img
+            id="arsita-sidebar-logo-slot"
             src="/asset/logo-bps.svg"
             alt="Logo BPS"
             width={83}
             height={64}
-            className="h-16 w-auto shrink-0 object-contain"
+            className={`h-16 w-auto shrink-0 object-contain ${isSplashVisible ? 'md:opacity-0' : 'opacity-100'}`}
           />
-          <div className="font-display text-sm font-semibold tracking-wide text-foreground">
+          <div
+            id="arsita-sidebar-wordmark-slot"
+            className={`font-display text-sm font-semibold leading-[1.2] tracking-wide text-foreground ${
+              isSplashVisible ? 'md:opacity-0' : 'opacity-100'
+            }`}
+          >
             Arsita
           </div>
         </Link>
       </SidebarHeader>
 
       <SidebarContent className="arsita-sidebar-scroll min-h-0 flex-1 gap-0 overflow-x-hidden overflow-y-auto py-1.5">
+        <ShellReveal axis="x" delay={0.03}>
         <SidebarGroup className="pl-3 pr-1.5">
           <SidebarGroupLabel className="px-3 text-[13px] font-semibold text-muted-foreground">
             Menu Utama
@@ -104,7 +150,7 @@ function ArsitaSidebar({ onEditProfile }: { onEditProfile: () => void }) {
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={path === '/home'}>
+                <SidebarMenuButton asChild isActive={path === '/home'} className="md:transition-transform md:duration-150 md:hover:translate-x-1">
                   <Link to="/home" onClick={closeMobile}>
                     <House
                       className="size-[19px]"
@@ -116,7 +162,7 @@ function ArsitaSidebar({ onEditProfile }: { onEditProfile: () => void }) {
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
-                <SidebarMenuButton asChild isActive={path === '/kegiatan'}>
+                <SidebarMenuButton asChild isActive={path === '/kegiatan'} className="md:transition-transform md:duration-150 md:hover:translate-x-1">
                   <Link to="/kegiatan" onClick={closeMobile}>
                     <ListBullets
                       className="size-[19px]"
@@ -130,9 +176,11 @@ function ArsitaSidebar({ onEditProfile }: { onEditProfile: () => void }) {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        </ShellReveal>
 
         <div className="my-1 ml-4 mr-2.5 border-t border-sidebar-border" aria-hidden="true" />
 
+        <ShellReveal axis="x" delay={0.09}>
         <SidebarGroup className="pl-3 pr-1.5">
           <SidebarGroupLabel className="px-3 text-[13px] font-semibold text-muted-foreground">
             Kategori Belanja
@@ -149,7 +197,7 @@ function ArsitaSidebar({ onEditProfile }: { onEditProfile: () => void }) {
                   const active = path === target || activeSubId === cat.subcategories[0].id;
                   return (
                     <SidebarMenuItem key={cat.id}>
-                      <SidebarMenuButton asChild isActive={active}>
+                      <SidebarMenuButton asChild isActive={active} className="md:transition-transform md:duration-150 md:hover:translate-x-1">
                         <Link to={target} onClick={closeMobile}>
                           <CategoryIcon
                             iconKey={cat.icon_key}
@@ -186,7 +234,7 @@ function ArsitaSidebar({ onEditProfile }: { onEditProfile: () => void }) {
                     onOpenChange={(next) => setOpenGroups((prev) => ({ ...prev, [cat.id]: next }))}
                   >
                     <SidebarMenuItem>
-                      <SidebarMenuButton asChild isActive={catActive}>
+                      <SidebarMenuButton asChild isActive={catActive} className="md:transition-transform md:duration-150 md:hover:translate-x-1">
                         <Link to={`/kategori/${cat.id}`} onClick={closeMobile}>
                           <CategoryIcon
                             iconKey={cat.icon_key}
@@ -245,11 +293,13 @@ function ArsitaSidebar({ onEditProfile }: { onEditProfile: () => void }) {
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
+        </ShellReveal>
 
         {canManage && (
           <>
             <div className="my-1 ml-4 mr-2.5 border-t border-sidebar-border" aria-hidden="true" />
 
+            <ShellReveal axis="x" delay={0.15}>
             <SidebarGroup className="pl-3 pr-1.5">
               <SidebarGroupLabel className="px-3 text-[13px] font-semibold text-muted-foreground">
                 Pengelolaan Admin
@@ -257,7 +307,7 @@ function ArsitaSidebar({ onEditProfile }: { onEditProfile: () => void }) {
               <SidebarGroupContent>
                 <SidebarMenu>
                   <SidebarMenuItem>
-                    <SidebarMenuButton asChild isActive={path === '/admin/kategori'}>
+                    <SidebarMenuButton asChild isActive={path === '/admin/kategori'} className="md:transition-transform md:duration-150 md:hover:translate-x-1">
                       <Link to="/admin/kategori" onClick={closeMobile}>
                         <ClipboardText
                           className="size-[19px]"
@@ -269,7 +319,7 @@ function ArsitaSidebar({ onEditProfile }: { onEditProfile: () => void }) {
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                   <SidebarMenuItem>
-                    <SidebarMenuButton asChild isActive={path === '/admin/dokumen'}>
+                    <SidebarMenuButton asChild isActive={path === '/admin/dokumen'} className="md:transition-transform md:duration-150 md:hover:translate-x-1">
                       <Link to="/admin/dokumen" onClick={closeMobile}>
                         <FileText
                           className="size-[19px]"
@@ -283,19 +333,19 @@ function ArsitaSidebar({ onEditProfile }: { onEditProfile: () => void }) {
                   {isAdmin && (
                     <>
                       <SidebarMenuItem>
-                        <SidebarMenuButton asChild isActive={path === '/admin/pic'}>
+                        <SidebarMenuButton asChild isActive={path === '/admin/pic'} className="md:transition-transform md:duration-150 md:hover:translate-x-1">
                           <Link to="/admin/pic" onClick={closeMobile}>
                             <UsersThree
                               className="size-[19px]"
                               weight={path === '/admin/pic' ? 'fill' : 'duotone'}
                               aria-hidden="true"
                             />
-                            <span>Manajemen Akun</span>
+                            <span>Manajemen Akun & PIC</span>
                           </Link>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
                       <SidebarMenuItem>
-                        <SidebarMenuButton asChild isActive={path === '/admin/log'}>
+                        <SidebarMenuButton asChild isActive={path === '/admin/log'} className="md:transition-transform md:duration-150 md:hover:translate-x-1">
                           <Link to="/admin/log" onClick={closeMobile}>
                             <ClockCounterClockwise
                               className="size-[19px]"
@@ -311,11 +361,13 @@ function ArsitaSidebar({ onEditProfile }: { onEditProfile: () => void }) {
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
+            </ShellReveal>
           </>
         )}
       </SidebarContent>
 
       <SidebarFooter className="shrink-0 gap-2.5 border-t border-sidebar-border p-3">
+        <ShellReveal axis="x" delay={0.2} className="flex flex-col gap-2.5">
         {user && (
           <div className="space-y-2">
             <div className="flex items-center gap-2.5 px-1">
@@ -375,6 +427,7 @@ function ArsitaSidebar({ onEditProfile }: { onEditProfile: () => void }) {
             Arsip Sistem Informasi Terpadu dan Akuntabel
           </p>
         </div>
+        </ShellReveal>
       </SidebarFooter>
     </Sidebar>
   );
@@ -571,8 +624,8 @@ function HeaderThemeToggle() {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { user, crumbs, isPic, isOperator } = useAuth();
-  const canEditProfile = isPic || isOperator;
+  const { user, crumbs, isOperator } = useAuth();
+  const canEditProfile = isOperator;
   const [profileOpen, setProfileOpen] = useState(false);
   const [headerQuery, setHeaderQuery] = useState('');
   const location = useLocation();
@@ -599,7 +652,8 @@ export function AppShell({ children }: { children: ReactNode }) {
       <ArsitaSidebar onEditProfile={() => setProfileOpen(true)} />
 
       <SidebarInset className="h-dvh min-h-0 min-w-0 overflow-hidden">
-        <header className="z-20 flex min-h-16 w-full shrink-0 items-center justify-between gap-3 border-b border-border/70 bg-background px-4 py-2.5 sm:px-6 lg:px-8">
+        <ShellReveal axis="y" delay={0} className="z-20 w-full shrink-0">
+        <header className="flex min-h-16 w-full items-center justify-between gap-3 border-b border-border/70 bg-background px-4 py-2.5 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <SidebarTrigger className="size-10 shrink-0 rounded-full text-foreground hover:bg-muted md:hidden" />
 
@@ -682,6 +736,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <HeaderThemeToggle />
           </div>
         </header>
+        </ShellReveal>
 
         <div
           ref={scrollAreaRef}

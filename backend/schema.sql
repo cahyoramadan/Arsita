@@ -2,7 +2,7 @@ PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS roles (
   id    INTEGER PRIMARY KEY AUTOINCREMENT,
-  name  TEXT NOT NULL UNIQUE,            -- admin | pic | operator
+  name  TEXT NOT NULL UNIQUE,            -- admin | operator
   label TEXT NOT NULL
 );
 

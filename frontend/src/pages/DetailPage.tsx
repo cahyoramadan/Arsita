@@ -490,7 +490,7 @@ export function DetailPage() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="text-[15px] font-semibold text-foreground">
-                  {m.available ? 'PDF gabungan siap diunduh' : 'PDF gabungan belum tersedia'}
+                  {m.available ? 'PDF gabungan siap' : 'PDF gabungan belum tersedia'}
                 </p>
                 <p className="mt-0.5 text-[13px] leading-snug text-muted-foreground">
                   {m.available
@@ -503,15 +503,31 @@ export function DetailPage() {
             </div>
 
             {m.available ? (
-              <Button
-                asChild
-                className="min-h-11 w-full rounded-full bg-[var(--status-green-solid)] text-sm font-semibold text-white hover:bg-[var(--status-green-solid)]/90"
-              >
-                <a href={`/api/activities/${detail.id}/merged`}>
-                  <DownloadSimple className="size-4" weight="bold" aria-hidden="true" />
-                  <span>Unduh PDF Gabungan</span>
-                </a>
-              </Button>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <Button
+                  asChild
+                  variant="outline"
+                  className="min-h-11 w-full rounded-full border-[var(--status-green-solid)]/35 bg-card text-sm font-semibold text-foreground hover:bg-card/85"
+                >
+                  <a
+                    href={`/api/activities/${detail.id}/merged?inline=1`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Eye className="size-4" weight="duotone" aria-hidden="true" />
+                    <span>Lihat PDF</span>
+                  </a>
+                </Button>
+                <Button
+                  asChild
+                  className="min-h-11 w-full rounded-full bg-[var(--status-green-solid)] text-sm font-semibold text-white hover:bg-[var(--status-green-solid)]/90"
+                >
+                  <a href={`/api/activities/${detail.id}/merged`}>
+                    <DownloadSimple className="size-4" weight="bold" aria-hidden="true" />
+                    <span>Unduh PDF</span>
+                  </a>
+                </Button>
+              </div>
             ) : (
               <Button type="button" disabled className="min-h-11 w-full rounded-full text-sm font-semibold">
                 <DownloadSimple className="size-4" weight="regular" aria-hidden="true" />

@@ -5,7 +5,9 @@ import { AnimateUIProvider } from '@animate-ui/react/provider';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ToastProvider } from '@/context/ToastContext';
 import { ThemeProvider } from '@/context/ThemeContext';
+import { WelcomeMotionProvider } from '@/context/WelcomeMotionContext';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { WelcomeSplash } from '@/components/layout/WelcomeSplash';
 import { ErrorAlert, LoadingState } from '@/components/common/StatusUI';
 
 const AppShell = lazy(() =>
@@ -84,62 +86,65 @@ function AuthenticatedApp() {
   }
 
   return (
-    <HashRouter>
-      <Suspense fallback={<LoadingState label="Memuat ARSITA..." />}>
-        <AppShell>
-          <Suspense fallback={<LoadingState />}>
-            <Routes>
-            <Route path="/home" element={<HomePage />} />
-            <Route path="/kegiatan" element={<AllActivitiesPage />} />
-            <Route path="/kategori/:id" element={<CategoryPage />} />
-            <Route path="/sub/:id" element={<ActivitiesPage />} />
-            <Route path="/kegiatan/:id" element={<DetailPage />} />
-            <Route
-              path="/admin/kategori"
-              element={
-                <ManagerRoute>
-                  <AdminCategoriesPage />
-                </ManagerRoute>
-              }
-            />
-            <Route
-              path="/admin/checklist/:id"
-              element={
-                <ManagerRoute>
-                  <AdminChecklistPage />
-                </ManagerRoute>
-              }
-            />
-            <Route
-              path="/admin/dokumen"
-              element={
-                <ManagerRoute>
-                  <AdminDocumentsPage />
-                </ManagerRoute>
-              }
-            />
-            <Route
-              path="/admin/pic"
-              element={
-                <AdminRoute>
-                  <AdminUsersPage />
-                </AdminRoute>
-              }
-            />
-            <Route
-              path="/admin/log"
-              element={
-                <AdminRoute>
-                  <AdminLogsPage />
-                </AdminRoute>
-              }
-            />
-              <Route path="*" element={<Navigate to="/home" replace />} />
-            </Routes>
-          </Suspense>
-        </AppShell>
-      </Suspense>
-    </HashRouter>
+    <>
+      <WelcomeSplash />
+      <HashRouter>
+        <Suspense fallback={<LoadingState label="Memuat ARSITA..." />}>
+          <AppShell>
+            <Suspense fallback={<LoadingState />}>
+              <Routes>
+              <Route path="/home" element={<HomePage />} />
+              <Route path="/kegiatan" element={<AllActivitiesPage />} />
+              <Route path="/kategori/:id" element={<CategoryPage />} />
+              <Route path="/sub/:id" element={<ActivitiesPage />} />
+              <Route path="/kegiatan/:id" element={<DetailPage />} />
+              <Route
+                path="/admin/kategori"
+                element={
+                  <ManagerRoute>
+                    <AdminCategoriesPage />
+                  </ManagerRoute>
+                }
+              />
+              <Route
+                path="/admin/checklist/:id"
+                element={
+                  <ManagerRoute>
+                    <AdminChecklistPage />
+                  </ManagerRoute>
+                }
+              />
+              <Route
+                path="/admin/dokumen"
+                element={
+                  <ManagerRoute>
+                    <AdminDocumentsPage />
+                  </ManagerRoute>
+                }
+              />
+              <Route
+                path="/admin/pic"
+                element={
+                  <AdminRoute>
+                    <AdminUsersPage />
+                  </AdminRoute>
+                }
+              />
+              <Route
+                path="/admin/log"
+                element={
+                  <AdminRoute>
+                    <AdminLogsPage />
+                  </AdminRoute>
+                }
+              />
+                <Route path="*" element={<Navigate to="/home" replace />} />
+              </Routes>
+            </Suspense>
+          </AppShell>
+        </Suspense>
+      </HashRouter>
+    </>
   );
 }
 
@@ -150,9 +155,11 @@ export function App() {
         <TooltipProvider>
           <ThemeProvider>
             <ToastProvider>
-              <AuthProvider>
-                <AuthenticatedApp />
-              </AuthProvider>
+              <WelcomeMotionProvider>
+                <AuthProvider>
+                  <AuthenticatedApp />
+                </AuthProvider>
+              </WelcomeMotionProvider>
             </ToastProvider>
           </ThemeProvider>
         </TooltipProvider>

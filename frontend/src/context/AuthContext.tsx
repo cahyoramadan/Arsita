@@ -9,7 +9,8 @@ import {
 } from 'react';
 import { api, fetchNav, fetchSession, setCsrf, setUnauthorizedHandler } from '@/lib/api';
 import { useToast } from '@/context/ToastContext';
-import type { NavCategory, User } from '@/types/arsita';
+import { useWelcomeMotion } from '@/context/WelcomeMotionContext';
+import type { DashboardData, NavCategory, User } from '@/types/arsita';
 
 export interface BreadcrumbItem {
   text: string;
@@ -26,7 +27,6 @@ interface AuthContextValue {
   activeCatId: number | null;
   activeSubId: number | null;
   isAdmin: boolean;
-  isPic: boolean;
   isOperator: boolean;
   canManage: boolean;
   setUser: (user: User | null) => void;
@@ -40,6 +40,12 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const { toast } = useToast();
+  const {
+    armWelcomeSplash,
+    consumePendingSplashOnBoot,
+    resetSplashState,
+    setPrefetchedDashboard,
+  } = useWelcomeMotion();
   const [booting, setBooting] = useState(true);
   const [bootError, setBootError] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -68,12 +74,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const completeLogin = useCallback(async () => {
     const session = await fetchSession();
-    setUser(session.user);
     setMaxMb(session.max_upload_mb || 10);
     if (session.user) {
-      await refreshNav();
+      const [categories, prefetchedDash] = await Promise.all([
+        fetchNav(),
+        api.get<DashboardData>('/api/dashboard').catch(() => null),
+        import('@/components/layout/AppShell').catch(() => null),
+        import('@/pages/HomePage').catch(() => null),
+      ]);
+      setNav(categories);
+      setPrefetchedDashboard(prefetchedDash);
+      armWelcomeSplash();
+      setUser(session.user);
+    } else {
+      setUser(null);
     }
-  }, [refreshNav]);
+  }, [armWelcomeSplash, setPrefetchedDashboard]);
 
   const logout = useCallback(async () => {
     try {
@@ -90,21 +106,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         toast(err instanceof Error ? err.message : 'Tidak dapat mengakhiri sesi di server.', 'err');
       }
     }
+    resetSplashState();
     setUser(null);
     setNav([]);
     window.location.hash = '';
-  }, [toast]);
+  }, [resetSplashState, toast]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
       setUser((prev) => {
         if (!prev) return prev;
+        resetSplashState();
         void fetchSession().catch(() => undefined);
         toast('Sesi berakhir. Silakan login kembali.', 'err');
         return null;
       });
     });
-  }, [toast]);
+  }, [resetSplashState, toast]);
 
   useEffect(() => {
     let active = true;
@@ -114,9 +132,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) return;
         setMaxMb(session.max_upload_mb || 10);
         if (session.user) {
-          setUser(session.user);
           const categories = await fetchNav();
-          if (active) setNav(categories);
+          if (!active) return;
+          setNav(categories);
+          consumePendingSplashOnBoot();
+          setUser(session.user);
         }
       } catch (err) {
         if (active) {
@@ -129,7 +149,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [consumePendingSplashOnBoot]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -142,9 +162,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       activeCatId,
       activeSubId,
       isAdmin: user?.role === 'admin',
-      isPic: user?.role === 'pic',
       isOperator: user?.role === 'operator',
-      canManage: user?.role === 'admin' || user?.role === 'pic',
+      canManage: user?.role === 'admin',
       setUser,
       setCrumbs,
       refreshNav,

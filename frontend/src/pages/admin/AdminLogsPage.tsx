@@ -39,6 +39,9 @@ const ACTION_META: Record<string, { label: string; verb: string; cls: string }> 
   user_create: { label: 'Tambah Akun', verb: 'menambahkan akun', cls: 'bg-[var(--status-green-bg)] text-[var(--status-green)]' },
   user_update: { label: 'Edit Akun', verb: 'mengubah akun', cls: 'bg-[var(--status-orange-bg)] text-[var(--status-orange)]' },
   user_delete: { label: 'Hapus Akun', verb: 'menghapus akun', cls: 'bg-[var(--status-red-bg)] text-[var(--status-red)]' },
+  pic_create: { label: 'Tambah PIC', verb: 'menambahkan data PIC', cls: 'bg-[var(--status-green-bg)] text-[var(--status-green)]' },
+  pic_update: { label: 'Edit PIC', verb: 'mengubah data PIC', cls: 'bg-[var(--status-orange-bg)] text-[var(--status-orange)]' },
+  pic_delete: { label: 'Hapus PIC', verb: 'menghapus data PIC', cls: 'bg-[var(--status-red-bg)] text-[var(--status-red)]' },
   category_create: { label: 'Tambah Kategori', verb: 'menambahkan kategori', cls: 'bg-[var(--status-green-bg)] text-[var(--status-green)]' },
   category_update: { label: 'Edit Kategori', verb: 'mengubah kategori', cls: 'bg-[var(--status-orange-bg)] text-[var(--status-orange)]' },
   category_delete: { label: 'Hapus Kategori', verb: 'menghapus kategori', cls: 'bg-[var(--status-red-bg)] text-[var(--status-red)]' },
@@ -56,6 +59,7 @@ const ACTION_META: Record<string, { label: string; verb: string; cls: string }> 
 
 const ENTITY_LABEL: Record<string, string> = {
   user: 'Manajemen Akun',
+  pic: 'Data PIC',
   category: 'Kategori Belanja',
   subcategory: 'Subkategori Belanja',
   catalog: 'Katalog Dokumen',
